@@ -3,25 +3,30 @@ using static CodeDocs.Rendering.DocumentationContent;
 
 namespace CodeDocs.Rendering;
 
+public sealed record OutlineQuery(string? Project, string? Namespace, string? Type, bool TypesOnly)
+{
+    public bool HasFilter => Project != null || Namespace != null || Type != null;
+}
+
 public static class OutlineRenderer
 {
-    public static int Write(SolutionDocument document, BuildOptions options, TextWriter output, CancellationToken cancellationToken = default)
+    public static int Write(SolutionDocument document, OutlineQuery query, TextWriter output, CancellationToken cancellationToken = default)
     {
         var projects = document.Projects.ToDictionary(p => p.Id, StringComparer.Ordinal);
         var count = 0;
-        if (document.State == AnalysisState.Partial) output.WriteLine("WARNING: incomplete compilation");
+
         foreach (var type in document.Types)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var project = projects[type.ProjectId];
             var name = type.Namespace.Length == 0 ? type.Name : type.Namespace + "." + type.Name;
-            if (options.Project != null && options.Project != project.Name && options.Project != project.File) continue;
-            if (options.Namespace != null && options.Namespace != type.Namespace) continue;
-            if (options.Type != null && options.Type != type.Name && options.Type != name) continue;
-            count++;
+            if (query.Project != null && query.Project != project.Name && query.Project != project.File) continue;
+            if (query.Namespace != null && query.Namespace != type.Namespace) continue;
+            if (query.Type != null && query.Type != type.Name && query.Type != name) continue;
+            if (count++ == 0 && document.State == AnalysisState.Partial) output.WriteLine("WARNING: incomplete compilation");
             output.WriteLine($"[{project.File} | {project.Name}] {name}");
             Print(type);
-            if (!options.TypesOnly)
+            if (!query.TypesOnly)
                 foreach (var group in Presentation.MemberGroups(type))
                     foreach (var member in group.Members) Print(member);
         }

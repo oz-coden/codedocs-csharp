@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.RegularExpressions;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("CodeDocs.Tests")]
+
 namespace CodeDocs.Cli;
 
 internal static partial class OutputValidator

@@ -41,7 +41,7 @@ internal static class RefinementTests
         check(factory.Attributes.Any(a => a.Target == "return") && factory.Parameters.Single().Attributes.Count > 0, "Delegate attribute targets missing.");
         check(doc.Projects.Single().Attributes.Any(a => a.Target == "module" && a.Type?.Name == "TagAttribute"), "Module attributes missing.");
         var nested = analyze("public class Deep { public int" + string.Concat(Enumerable.Repeat("[]", 12)) + "? Values; }");
-        check(JsonSerializer.Serialize(nested).Length < 100_000, "Nested array types were duplicated exponentially in JSON.");
+        check(JsonRenderer.Serialize(nested).Length < 100_000, "Nested array types were duplicated exponentially in JSON.");
         var json = JsonRenderer.Serialize(doc);
         using var parsed = JsonDocument.Parse(json);
         check(json.Contains("NaN", StringComparison.Ordinal) && parsed.RootElement.GetProperty("types").GetArrayLength() == doc.Types.Count, "Special numeric constant prevented JSON output.");

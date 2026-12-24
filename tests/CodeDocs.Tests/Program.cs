@@ -157,6 +157,13 @@ internal sealed class Suite
         var ambiguous = Create(consumer.AddReferences(MetadataReference.CreateFromImage(image.ToArray()))).Analyze("Input.sln");
         Check(ambiguous.Types.Single(t => t.Name == "Client").BaseType?.TargetId is null &&
             ambiguous.Diagnostics.Any(x => x.Code == "CDREF001"), "Ambiguous metadata linked arbitrarily.");
+        var other = Compile("namespace Shared; public class Entry {}", "Other");
+        var xmlClient = Compile("/// <summary><see cref=\"T:Shared.Entry\"/></summary>\npublic class XmlClient {}", "Xml")
+            .AddReferences(first.ToMetadataReference(), other.ToMetadataReference());
+        var xmlDoc = new SymbolAnalyzer([new("First", "First.csproj", first), new("Other", "Other.csproj", other),
+            new("Xml", "Xml.csproj", xmlClient)], root, Visibility.Public).Analyze("Input.sln");
+        Check(xmlDoc.Diagnostics.Any(x => x.Code == "CDREF002") &&
+            xmlDoc.Types.Single(t => t.Name == "XmlClient").Documentation.References.Count == 0, "Ambiguous cref linked arbitrarily.");
         var duplicate = new SymbolAnalyzer([new("A", "A.csproj", Compile("namespace Same; public class Item {}", "A")), new("B", "B.csproj", Compile("namespace Same; public class Item {}", "B"))], root, Visibility.Public).Analyze("Input.sln");
         Check(duplicate.Types.Select(t => t.Anchor).Distinct().Count() == 2, "Cross-project IDs collided.");
         Check(type.Anchor == Analyze("public class Item {}").Types.Single().Anchor, "Type anchor changed with members.");
@@ -201,6 +208,17 @@ internal sealed class Suite
         Check(File.Exists(Path.Combine(first.Output, "html/assets/search-index.js")) && !File.ReadAllText(Path.Combine(first.Output, "html/assets/search.js")).Contains("fetch("), "Search needs a server.");
         ValidateLinks(Path.Combine(first.Output, "html"), true);
         var multi = Options("multi", "markdown"); SiteRenderer.RenderSnapshot(Example(), multi, multi.Output); ValidateLinks(multi.Output, false);
+        var validation = Options("validate-links").Output;
+        Directory.CreateDirectory(validation);
+        var page = Path.Combine(validation, "api.md");
+        File.WriteAllText(page, "```csharp\n[example](#s-abc)\n```");
+        OutputValidator.Validate(validation);
+        foreach (var broken in new[] { "#s-abc", "types/s-def.md" })
+        {
+            File.WriteAllText(page, "[broken](" + broken + ")");
+            try { OutputValidator.Validate(validation); throw new Exception("Missing Markdown target accepted."); }
+            catch (IOException e) { Check(e.Message.Contains(broken), "Missing target not identified."); }
+        }
         var no = Options("no-search") with { Search = false }; SiteRenderer.RenderSnapshot(Example(), no, no.Output);
         Check(!File.Exists(Path.Combine(no.Output, "search-index.json")) && !File.ReadAllText(Path.Combine(no.Output, "index.html")).Contains("search.js"), "No-search ignored.");
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(first.Output, "json/api.json"))); Check(json.RootElement.GetProperty("types").GetArrayLength() == Example().Types.Count, "JSON incomplete.");
@@ -226,7 +244,9 @@ internal sealed class Suite
         try { using var rejected = new OutputTransaction(future); throw new Exception("Unknown output format accepted."); }
         catch (ArgumentExceptionWithUsage) { Check(File.Exists(markerPath), "Future output modified."); }
         File.WriteAllText(markerPath, """{"generator":"CodeDocs.CSharp","version":"legacy"}""");
-        using (var legacy = new OutputTransaction(future)) { }
+        try { using var invalid = new OutputTransaction(future); throw new Exception("Unversioned marker accepted."); }
+        catch (ArgumentExceptionWithUsage) { Check(File.Exists(markerPath), "Unversioned output modified."); }
+        File.Delete(markerPath);
         Directory.CreateDirectory(Path.Combine(future.Output, "nested", ".git"));
         try { using var rejected = new OutputTransaction(future with { Clean = true }); throw new Exception("Nested Git directory accepted."); }
         catch (ArgumentExceptionWithUsage) { assertions++; }
@@ -275,12 +295,12 @@ internal sealed class Suite
     private void ConfigurationRules()
     {
         var directory = Options("config").Output; Directory.CreateDirectory(directory); File.WriteAllText(Path.Combine(directory, "One.csproj"), "<Project/>");
-        Check(Configuration.Parse(["build"], directory).Input.EndsWith("One.csproj"), "Discovery failed.");
+        Check(Configuration.Parse(["build"], directory).Options.Input.EndsWith("One.csproj"), "Discovery failed.");
         File.WriteAllText(Path.Combine(directory, "Two.sln"), ""); Invalid(["build"], directory); File.Delete(Path.Combine(directory, "Two.sln"));
         File.WriteAllText(Path.Combine(directory, "codedocs.json"), """{"formats":["json"],"visibility":"all","analysis":{"onIncomplete":"overwrite"},"html":{"search":false},"source":{"showDeclarationFiles":false}}""");
-        var config = Configuration.Parse(["build", "--format", "markdown", "--visibility", "api", "--single-file"], directory);
+        var config = Configuration.Parse(["build", "--format", "markdown", "--visibility", "api", "--single-file"], directory).Options;
         Check(config.Formats.SequenceEqual(new[] { "markdown" }) && config.Visibility == Visibility.Api && config.SingleFile && config.OnIncomplete == IncompletePolicy.Overwrite && !config.Search && !config.ShowDeclarationFiles, "Precedence/config failed.");
-        var toggles = Configuration.Parse(["build", "--search", "--show-declaration-files", "--single-file", "--multi-file"], directory);
+        var toggles = Configuration.Parse(["build", "--search", "--show-declaration-files", "--single-file", "--multi-file"], directory).Options;
         Check(toggles.Search && toggles.ShowDeclarationFiles && !toggles.SingleFile, "CLI toggles did not override settings.");
         Invalid(["inspect", "--clean"], directory);
         Invalid(["build", "--types-only"], directory);

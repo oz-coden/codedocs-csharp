@@ -5,6 +5,7 @@ using CodeDocs.Model;
 namespace CodeDocs.Cli;
 
 public sealed class ArgumentExceptionWithUsage(string message) : Exception(message);
+public sealed record Command(BuildOptions Options, CodeDocs.Rendering.OutlineQuery? Query);
 public static class Configuration
 {
     private sealed record Config
@@ -23,7 +24,7 @@ public static class Configuration
     private sealed record MarkdownConfig { public bool SingleFile { get; init; } }
     private sealed record SourceConfig { public bool ShowDeclarationFiles { get; init; } = true; }
 
-    public static BuildOptions Parse(string[] args, string currentDirectory)
+    public static Command Parse(string[] args, string currentDirectory)
     {
         if (args.Length == 0 || args[0] is not ("build" or "inspect")) throw new ArgumentExceptionWithUsage("Expected: codedocs build|inspect [input] [options].");
         Config config = new();
@@ -99,14 +100,14 @@ public static class Configuration
         if (formats.Count == 0 || formats.Any(f => !CodeDocs.Rendering.SiteRenderer.Supports(f)))
             throw new ArgumentExceptionWithUsage("Formats must be html, markdown, or json.");
         if (!inspect && single && !formats.Contains("markdown")) throw new ArgumentExceptionWithUsage("--single-file requires --format markdown.");
-        return new()
+        return new(new BuildOptions
         {
             Input = input, Output = Path.GetFullPath(output, currentDirectory), Formats = formats.Distinct().Order(StringComparer.Ordinal).ToArray(),
             Visibility = visibility switch { "public" => Visibility.Public, "api" => Visibility.Api, "non-private" => Visibility.NonPrivate, "all" => Visibility.All, _ => throw new ArgumentExceptionWithUsage("Invalid visibility: " + visibility) },
             OnIncomplete = incomplete switch { "keep-existing" => IncompletePolicy.KeepExisting, "overwrite" => IncompletePolicy.Overwrite, "fail" => IncompletePolicy.Fail, _ => throw new ArgumentExceptionWithUsage("Invalid incomplete policy: " + incomplete) },
             Search = search, SingleFile = single, Clean = clean, Verbose = verbose,
-            ShowDeclarationFiles = showFiles, Project = project, Namespace = ns, Type = type, TypesOnly = typesOnly
-        };
+            ShowDeclarationFiles = showFiles
+        }, inspect ? new(project, ns, type, typesOnly) : null);
     }
     private static bool IsInput(string path) => Path.GetExtension(path).ToLowerInvariant() is ".sln" or ".csproj";
 }

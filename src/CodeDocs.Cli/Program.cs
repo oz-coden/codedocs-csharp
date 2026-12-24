@@ -15,9 +15,10 @@ public static class Program
         BuildOptions? options = null;
         try
         {
-            options = Configuration.Parse(args, currentDirectory);
-            var document = await WorkspaceLoader.LoadAsync(options, cancellationToken);
-            var inspect = args[0] == "inspect";
+            var command = Configuration.Parse(args, currentDirectory);
+            options = command.Options;
+            var document = await WorkspaceLoader.LoadAsync(options.Input, options.Visibility, cancellationToken);
+            var inspect = command.Query != null;
             await (inspect ? error : output).WriteLineAsync($"Projects: {document.Projects.Count}\nTypes: {document.Types.Count}\nMembers: {document.Types.Sum(t => t.Members.Count)}\nWarnings: {document.Diagnostics.Count(d => d.Severity == "Warning")}\nCompilation errors: {document.Diagnostics.Count(d => d.Severity == "Error")}\nAnalysis: {document.State}");
             foreach (var diagnostic in document.Diagnostics.Where(d => options.Verbose || d.Severity == "Error"))
                 await error.WriteLineAsync($"{diagnostic.File}{(diagnostic.Line is null ? "" : ":" + diagnostic.Line)} {diagnostic.Severity} {diagnostic.Code}: {diagnostic.Message}".TrimStart());
@@ -29,10 +30,10 @@ public static class Program
                     : "Compilation errors: generation failed according to analysis.onIncomplete=fail.");
                 return 2;
             }
-            if (inspect)
+            if (command.Query is { } query)
             {
-                var count = CodeDocs.Rendering.OutlineRenderer.Write(document, options, output, cancellationToken);
-                if (count == 0 && (options.Project != null || options.Namespace != null || options.Type != null))
+                var count = CodeDocs.Rendering.OutlineRenderer.Write(document, query, output, cancellationToken);
+                if (count == 0 && query.HasFilter)
                     throw new ArgumentExceptionWithUsage("No matching visible type.");
                 return document.State == AnalysisState.Success ? 0 : 2;
             }

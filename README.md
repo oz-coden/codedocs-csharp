@@ -54,7 +54,20 @@ dotnet run --project src/CodeDocs.Cli -- build samples/Example/Example.csproj -o
 
 入力を省略すると、カレントディレクトリ直下の `.sln` / `.csproj` を検索します。候補が 1 件のときだけ自動選択します。0 件または複数ならエラーになり、親ディレクトリは検索しません。
 
-## オプション
+## CLI で必要な API を読む
+
+```sh
+codedocs inspect MySolution.sln --types-only
+codedocs inspect MySolution.sln --project Catalog --namespace Catalog --type Catalog.Book
+```
+
+`inspect` は型と宣言メンバのシグネチャ、XML の summary を標準出力へ書きます。`--types-only` ではメンバを省略します。集計と診断は標準エラー出力に送ります。ドキュメントの生成先やロックには触れません。解析は選択した入力全体に対して実行し、表示する型だけを絞ります。
+
+`--project` はプロジェクト名または一覧に表示されたファイルパス、`--namespace` は名前空間、`--type` は型の表示名または名前空間付きの表示名を指定します。ジェネリック型は `--type 'Repository<T>'` のように指定します。大文字と小文字を区別して完全一致で照合し、すべての条件を満たす型を表示します。該当する型がない場合は終了コード 3 です。
+
+`--visibility`、`--verbose`、`--on-incomplete` は両コマンドで使えます。不完全な解析では `overwrite` の場合のみ警告付きで表示し、終了コードは 2 です。
+
+## build オプション
 
 | オプション | 意味 |
 | --- | --- |
@@ -64,13 +77,15 @@ dotnet run --project src/CodeDocs.Cli -- build samples/Example/Example.csproj -o
 | `--single-file` | Markdown を `api.md` 1 ファイルに出力 |
 | `--on-incomplete <keep-existing\|overwrite\|fail>` | 不完全な Compilation の扱い |
 | `--clean` | CodeDocs が管理していない既存の出力ディレクトリも置換 |
-| `--no-search` | HTML の検索を無効化 |
+| `--multi-file` | Markdown を複数ファイルに分ける |
+| `--search`, `--no-search` | HTML の検索を有効化・無効化 |
+| `--show-declaration-files`, `--hide-declaration-files` | HTML と Markdown の宣言元表示を切り替える |
 | `--verbose` | 警告を含む診断の詳細を表示 |
 | `--help`, `--version` | ヘルプ、バージョン |
 
 `--single-file` には Markdown 形式の指定が必要です。出力は常に完全なスナップショットで、削除済みの型・メンバの古いファイルを残しません。`--clean` がなくても、以前 CodeDocs が生成したディレクトリは置換されます。
 
-出力先には専用ディレクトリを指定してください。`.codedocs-output.json` は生成先の管理情報です。入力ファイルのあるディレクトリやその祖先、ソースファイルを含むディレクトリ、シンボリックリンク経由の出力先は置換しません。
+出力先には専用ディレクトリを指定してください。`.codedocs-output.json` は生成先の管理情報です。`markerVersion` が 1 以外または未指定の場合は `--clean` でも置換できません。別の出力先を選択してください。入力ファイルのあるディレクトリやその祖先、ソースファイルを含むディレクトリ、シンボリックリンク経由の出力先は置換しません。
 
 ### 可視性
 
@@ -109,7 +124,7 @@ dotnet run --project src/CodeDocs.Cli -- build samples/Example/Example.csproj -o
 - HTML: `index.html`、`projects/`、`namespaces/`、`types/`、`assets/`、`search-index.json`
 - Markdown: `README.md`、`namespaces/`、`types/`
 - 単一 Markdown: `api.md`
-- JSON: `api.json`
+- JSON: `api.json`（`schemaVersion: 1`）。`declaration` はシンボルの宣言を表し、`declarations` の各要素は `file`、`line`、`generated` のみを保持します。
 
 HTML は型ごとに 1 ページを持ち、メンバ一覧と詳細を分離します。検索対象は名前空間・型・メンバ・XML summary です。検索用データを JavaScript としても同梱するため、静的ホスティングに加え `index.html` を直接開いた場合も検索できます。CDN や外部スクリプトへの依存はありません。
 
@@ -121,7 +136,7 @@ class / struct / readonly・ref struct / record / record struct / interface / en
 
 nullable、dynamic、名前付き tuple、ポインタ、ref / in / out、params、既定値、init、accessor の可視性、ジェネリック制約・変性、属性を保持します。partial 宣言は型として統合し、宣言元の情報も残します。Compilation に含まれる生成コードや record の生成 API を暗黙に除外しません。
 
-内部リンクは解析対象に含まれるシンボルだけに生成します。参照先が複数あり特定できない場合はリンクを省略し、`CDREF001` を報告します。BCL や NuGet の型は表示しますが、外部 URL を推測しません。継承メンバは元のメンバへの参照として表示します。
+内部リンクは解析対象に含まれるシンボルだけに生成します。参照先が複数あり特定できない場合はリンクを省略し、`CDREF001`（メタデータ）または `CDREF002`（XML の cref）を報告します。BCL や NuGet の型は表示しますが、外部 URL を推測しません。継承メンバは元のメンバへの参照として表示します。
 
 XML Documentation は summary / remarks / param / typeparam / returns / exception / example / value / see / seealso / inheritdoc と、code / c / para / list を扱います。明示的な cref、override、インターフェイス実装から `inheritdoc` を解決し、XPath `path` による部分選択にも対応します。継承した param / typeparam とそのインライン参照は、引数の位置に従って継承先の名前へ対応付けます。ローカルの説明を優先し、不正な XPath・空の選択・循環は警告として元の記述を保持します。表形式の XML list は HTML / Markdown の表へ出力します。コメントがなければ説明文を生成しません。
 
