@@ -44,7 +44,7 @@ public sealed record GenericConstraintDocument(string Kind, string Display, Type
 public sealed record DocumentationNode(string Kind, string? Name, string? Text,
     IReadOnlyDictionary<string, string> Attributes, IReadOnlyList<DocumentationNode> Children, string? ReferenceId = null);
 public sealed record DocumentationInheritance(string? TargetId, string? DocumentationId, string? Path, string Status);
-public sealed record SourceDeclaration(string File, int Line, string Declaration, bool Generated);
+public sealed record SourceDeclaration(string File, int Line, bool Generated);
 public sealed record AttributeDocument(string Display, TypeReference? Type, string Target,
     IReadOnlyList<string> ConstructorArguments, IReadOnlyDictionary<string, string> NamedArguments)
 {

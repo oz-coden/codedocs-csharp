@@ -41,13 +41,13 @@ internal static class RefinementTests
         check(factory.Attributes.Any(a => a.Target == "return") && factory.Parameters.Single().Attributes.Count > 0, "Delegate attribute targets missing.");
         check(doc.Projects.Single().Attributes.Any(a => a.Target == "module" && a.Type?.Name == "TagAttribute"), "Module attributes missing.");
         var nested = analyze("public class Deep { public int" + string.Concat(Enumerable.Repeat("[]", 12)) + "? Values; }");
-        check(JsonSerializer.Serialize(nested, SiteRenderer.JsonOptions).Length < 100_000, "Nested array types were duplicated exponentially in JSON.");
-        var json = JsonSerializer.Serialize(doc, SiteRenderer.JsonOptions);
+        check(JsonSerializer.Serialize(nested).Length < 100_000, "Nested array types were duplicated exponentially in JSON.");
+        var json = JsonRenderer.Serialize(doc);
         using var parsed = JsonDocument.Parse(json);
         check(json.Contains("NaN", StringComparison.Ordinal) && parsed.RootElement.GetProperty("types").GetArrayLength() == doc.Types.Count, "Special numeric constant prevented JSON output.");
     }
 
-    public static async Task Documentation(Func<string, SolutionDocument> analyze, Action<bool, string> check, string scratch)
+    public static void Documentation(Func<string, SolutionDocument> analyze, Action<bool, string> check, string scratch)
     {
         var doc = analyze(XmlSource);
         check(doc.State == AnalysisState.Success, string.Join("\n", doc.Diagnostics.Where(d => d.Severity == "Error")));
@@ -72,7 +72,7 @@ internal static class RefinementTests
         check(cases.Members.Single(m => m.Name == "BadPath").Documentation.Xml.Contains("inheritdoc", StringComparison.Ordinal), "Invalid inheritdoc was discarded.");
         var output = Path.Combine(scratch, "refined-xml");
         var options = new BuildOptions { Input = "fixture.csproj", Output = output, Formats = ["html", "markdown", "json"], SingleFile = true };
-        await SiteRenderer.RenderAsync(doc, options, output);
+        SiteRenderer.RenderSnapshot(doc, options, output);
         var html = File.ReadAllText(Path.Combine(output, "html/types", cases.Anchor + ".html"));
         var markdown = File.ReadAllText(Path.Combine(output, "markdown/api.md"));
         check(html.Contains("<table class=\"doc-table\">", StringComparison.Ordinal) && html.Contains("<th>Key</th>", StringComparison.Ordinal), "HTML XML table missing.");
@@ -80,7 +80,7 @@ internal static class RefinementTests
         check(html.Contains("System.InvalidOperationException</a>", StringComparison.Ordinal) || html.Contains("System.InvalidOperationException — Failure description", StringComparison.Ordinal), "Exception type was replaced by its description.");
         var semantic = analyze(SemanticSource);
         var attributesOutput = Path.Combine(scratch, "refined-attributes");
-        await SiteRenderer.RenderAsync(semantic, options with { Output = attributesOutput }, attributesOutput);
+        SiteRenderer.RenderSnapshot(semantic, options with { Output = attributesOutput }, attributesOutput);
         var factory = semantic.Types.Single(t => t.Name == "Factory");
         var factoryHtml = File.ReadAllText(Path.Combine(attributesOutput, "html/types", factory.Anchor + ".html"));
         check(factoryHtml.Contains("Attributes on parameter value", StringComparison.Ordinal) && factoryHtml.Contains("return: ", StringComparison.Ordinal), "Delegate attributes not rendered.");

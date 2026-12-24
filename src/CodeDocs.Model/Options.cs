@@ -10,6 +10,10 @@ public sealed record BuildOptions
     public bool Search { get; init; } = true;
     public bool SingleFile { get; init; }
     public bool ShowDeclarationFiles { get; init; } = true;
+    public string? Project { get; init; }
+    public string? Namespace { get; init; }
+    public string? Type { get; init; }
+    public bool TypesOnly { get; init; }
     public bool Clean { get; init; }
     public bool Verbose { get; init; }
 }

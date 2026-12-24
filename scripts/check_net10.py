@@ -1,4 +1,5 @@
 """Check the packaged CLI against a standalone C# 14 project."""
+import json
 import subprocess
 import sys
 import tempfile
@@ -22,19 +23,42 @@ public sealed class Book
 {
     /// <summary>Display label for the catalog.</summary>
     public string Title { get; set => field = value.Trim(); } = "";
+    public string Alias => HiddenValue();
+    public readonly string Field = HiddenValue();
+    public const int Limit = 7;
+    private static string HiddenValue() => "implementation";
     private void HiddenOperation() { }
 }
+public class Other { }
 """, encoding="utf-8")
         subprocess.run(["dotnet", "build", str(project), "-c", "Release"], check=True)
         subprocess.run([str(tool), "build", str(project), "--format", "markdown",
-                        "--single-file", "-o", str(root / "docs")], check=True)
-        result = (root / "docs" / "api.md").read_text(encoding="utf-8")
+                        "--format", "html", "--format", "json", "--single-file", "-o", str(root / "docs")], check=True)
+        result = (root / "docs" / "markdown" / "api.md").read_text(encoding="utf-8")
         for expected in ("Book", "Title", "Display label for the catalog"):
             if expected not in result:
                 raise RuntimeError(f"Missing public documentation: {expected}")
-        for hidden in ("HiddenOperation", "value.Trim"):
-            if hidden in result:
-                raise RuntimeError(f"Unexpected implementation detail: {hidden}")
+        def inspect(*args, expected=0):
+            run = subprocess.run([str(tool), "inspect", *args], cwd=root, capture_output=True, text=True)
+            assert run.returncode == expected, run.stderr
+            assert "Projects:" not in run.stdout
+            return run.stdout
+
+        def snapshot():
+            return {p: p.read_bytes() for p in (root / "docs").rglob("*") if p.is_file()}
+
+        before = snapshot()
+        assert json.loads((root / "docs/json/api.json").read_bytes())["schemaVersion"] == 1
+        listing = inspect("--types-only")
+        assert "Book" in listing and "Other" in listing and "Title" not in listing
+        detail = inspect("--namespace", "Catalog", "--project", "Catalog", "--type", "Catalog.Book")
+        assert "Title" in detail and "Display label" in detail and "Other" not in detail, detail
+        assert "Limit" in detail and "7" in detail
+        assert not inspect("--type", "Absent", expected=3)
+        assert not inspect("-o", "docs", expected=3)
+        assert before == snapshot()
+        for hidden in ("HiddenOperation", "HiddenValue", "value.Trim"):
+            assert hidden not in detail and all(hidden.encode() not in data for data in before.values()), hidden
 
 
 if __name__ == "__main__":

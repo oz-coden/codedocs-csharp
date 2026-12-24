@@ -9,8 +9,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Cli = CodeDocs.Cli.Program;
 
 var runner = new Suite();
-if (args is ["--export-snapshots", var destination]) await runner.ExportSnapshots(destination);
-else await runner.Run(args.Contains("--unit-only"));
+await runner.Run(args.Contains("--unit-only"));
 
 internal sealed class Suite
 {
@@ -26,31 +25,20 @@ internal sealed class Suite
     private SolutionDocument Analyze(string source, Visibility visibility = Visibility.Public) => new SymbolAnalyzer([new("Fixture", "Fixture.csproj", Compile(source))], root, visibility).Analyze("Fixture.csproj");
     private SolutionDocument Example() => Analyze(File.ReadAllText(Path.Combine(root, "samples/Example/Api.cs")).Replace("using System.ComponentModel;", "using System; using System.Threading.Tasks; using System.ComponentModel;"));
     private BuildOptions Options(string name, params string[] formats) => new() { Input = Path.Combine(root, "samples/Example/Example.csproj"), Output = Path.Combine(scratch, name), Formats = formats.Length == 0 ? ["html"] : formats };
-    // Export fixed compiler fixtures for byte-for-byte renderer regression comparisons.
-    public async Task ExportSnapshots(string destination)
-    {
-        var fixtures = new[] { Example(), Analyze(RefinementTests.SemanticSource, Visibility.All), Analyze(RefinementTests.XmlSource, Visibility.All) };
-        for (var i = 0; i < fixtures.Length; i++)
-        {
-            var options = Options("export", "html", "markdown", "json") with { SingleFile = true };
-            await SiteRenderer.RenderAsync(fixtures[i], options, Path.Combine(destination, i.ToString(), "single"));
-            await SiteRenderer.RenderAsync(fixtures[i], options with { SingleFile = false }, Path.Combine(destination, i.ToString(), "multi"));
-        }
-    }
     public async Task Run(bool unitOnly)
     {
         Directory.CreateDirectory(scratch);
         var tests = new List<(string, Func<Task>)>
         {
             ("C# semantic declarations", () => Sync(Semantics)), ("Effective visibility", () => Sync(VisibilityRules)),
-            ("Stable identity and internal references", () => Sync(Identities)), ("XML documentation and escaping", Documentation),
-            ("Deterministic renderers and link integrity", Renderers), ("Snapshot transactions and path guards", Transactions),
+            ("Stable identity and internal references", () => Sync(Identities)), ("XML documentation and escaping", () => Sync(Documentation)),
+            ("Deterministic renderers and link integrity", () => Sync(Renderers)), ("Snapshot transactions and path guards", () => Sync(Transactions)),
             ("CLI configuration and discovery", () => Sync(ConfigurationRules)),
-            ("Associated field attribute targets", () => MaintenanceTests.Attributes((source, visibility) => Analyze(source, visibility), Check, scratch)),
-            ("Independent format renderers", () => MaintenanceTests.Renderers(Example(), Check, scratch)),
-            ("XML preservation and literal escaping", () => MaintenanceTests.Xml(source => Analyze(source), Check, scratch)),
+            ("Associated field attribute targets", () => Sync(() => MaintenanceTests.Attributes((source, visibility) => Analyze(source, visibility), Check, scratch))),
+            ("Independent format renderers", () => Sync(() => MaintenanceTests.Renderers(Example(), Check, scratch))),
+            ("XML preservation and literal escaping", () => Sync(() => MaintenanceTests.Xml(source => Analyze(source), Check, scratch))),
             ("Structured semantic information", () => Sync(() => RefinementTests.Semantics(source => Analyze(source, Visibility.All), Check))),
-            ("XML selection, remapping and metadata rendering", () => RefinementTests.Documentation(source => Analyze(source, Visibility.All), Check, scratch))
+            ("XML selection, remapping and metadata rendering", () => Sync(() => RefinementTests.Documentation(source => Analyze(source, Visibility.All), Check, scratch)))
         };
         if (!unitOnly) tests.Add(("MSBuild integration and incomplete policies", Integration));
         var failed = 0;
@@ -173,7 +161,7 @@ internal sealed class Suite
         Check(duplicate.Types.Select(t => t.Anchor).Distinct().Count() == 2, "Cross-project IDs collided.");
         Check(type.Anchor == Analyze("public class Item {}").Types.Single().Anchor, "Type anchor changed with members.");
     }
-    private async Task Documentation()
+    private void Documentation()
     {
         var doc = Analyze("""
             public interface IWorker {
@@ -192,7 +180,7 @@ internal sealed class Suite
         var type = doc.Types.Single(t => t.Name == "Target"); var member = type.Members.Single(m => m.Name == "Run");
         Check(member.Documentation.Xml.Contains("Runs with") && member.Documentation.InheritedFrom is not null, "Interface inheritdoc failed.");
         Check(member.Documentation.References.Values.Contains(type.Id), "Cref resolution failed.");
-        var options = Options("xml"); await SiteRenderer.RenderAsync(doc, options, options.Output);
+        var options = Options("xml"); SiteRenderer.RenderSnapshot(doc, options, options.Output);
         var html = File.ReadAllText(Path.Combine(options.Output, "types", type.Anchor + ".html"));
         Check(!html.Contains("<script>alert(1)</script>") && !html.Contains("href=\"javascript:"), "Unsafe XML rendered.");
         using var search = JsonDocument.Parse(File.ReadAllText(Path.Combine(options.Output, "search-index.json")));
@@ -200,10 +188,10 @@ internal sealed class Suite
         Check(html.Contains("&lt;script&gt;") && html.Contains("<ul>") && html.Contains("<pre><code>"), "XML structure lost.");
         Check(Example().Types.Single(t => t.Name == "Repository<T>").Members.Single(m => m.Name == "Start").Documentation.Xml.Contains("Starts this service"), "Override inheritdoc failed.");
     }
-    private async Task Renderers()
+    private void Renderers()
     {
         var first = Options("render1", "html", "markdown", "json") with { SingleFile = true }; var second = first with { Output = Options("render2").Output };
-        await SiteRenderer.RenderAsync(Example(), first, first.Output); await SiteRenderer.RenderAsync(Example(), second, second.Output);
+        SiteRenderer.RenderSnapshot(Example(), first, first.Output); SiteRenderer.RenderSnapshot(Example(), second, second.Output);
         Check(Directory.GetFiles(first.Output, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(first.Output, f)).Order(StringComparer.Ordinal)
             .SequenceEqual(Directory.GetFiles(second.Output, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(second.Output, f)).Order(StringComparer.Ordinal)), "Non-deterministic output file set.");
         foreach (var file in Directory.GetFiles(first.Output, "*", SearchOption.AllDirectories)) Check(File.ReadAllBytes(file).SequenceEqual(File.ReadAllBytes(Path.Combine(second.Output, Path.GetRelativePath(first.Output, file)))), "Non-deterministic: " + file);
@@ -212,8 +200,8 @@ internal sealed class Suite
         Check(searchIndex.RootElement.EnumerateArray().Any(e => e.GetProperty("summary").GetString() == "Stores values of T."), "Summary lost typeparamref text.");
         Check(File.Exists(Path.Combine(first.Output, "html/assets/search-index.js")) && !File.ReadAllText(Path.Combine(first.Output, "html/assets/search.js")).Contains("fetch("), "Search needs a server.");
         ValidateLinks(Path.Combine(first.Output, "html"), true);
-        var multi = Options("multi", "markdown"); await SiteRenderer.RenderAsync(Example(), multi, multi.Output); ValidateLinks(multi.Output, false);
-        var no = Options("no-search") with { Search = false }; await SiteRenderer.RenderAsync(Example(), no, no.Output);
+        var multi = Options("multi", "markdown"); SiteRenderer.RenderSnapshot(Example(), multi, multi.Output); ValidateLinks(multi.Output, false);
+        var no = Options("no-search") with { Search = false }; SiteRenderer.RenderSnapshot(Example(), no, no.Output);
         Check(!File.Exists(Path.Combine(no.Output, "search-index.json")) && !File.ReadAllText(Path.Combine(no.Output, "index.html")).Contains("search.js"), "No-search ignored.");
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(first.Output, "json/api.json"))); Check(json.RootElement.GetProperty("types").GetArrayLength() == Example().Types.Count, "JSON incomplete.");
     }
@@ -228,7 +216,7 @@ internal sealed class Suite
                 if (split.Length == 2) Check(File.ReadAllText(target).Contains("id=\"" + split[1] + "\""), "Broken anchor " + url);
             }
     }
-    private async Task Transactions()
+    private void Transactions()
     {
         var options = Options("transaction");
         var future = Options("future-marker");
@@ -247,17 +235,17 @@ internal sealed class Suite
             try { tx.Commit(); throw new Exception("Unrendered output accepted."); }
             catch (InvalidOperationException) { Check(!Directory.Exists(options.Output), "Unrendered transaction created output."); }
         }
-        using (var tx = new OutputTransaction(options)) { await tx.RenderAsync(Example(), options); tx.Commit(); }
+        using (var tx = new OutputTransaction(options)) { tx.Render(Example(), options); tx.Commit(); }
         var entry = Path.Combine(options.Output, "index.html"); var before = File.ReadAllText(entry); var stale = Path.Combine(options.Output, "stale.html"); File.WriteAllText(stale, "stale");
-        using (var tx = new OutputTransaction(options)) { await tx.RenderAsync(Analyze("public class Changed {}"), options); }
+        using (var tx = new OutputTransaction(options)) { tx.Render(Analyze("public class Changed {}"), options); }
         Check(File.ReadAllText(entry) == before && File.Exists(stale), "Aborted transaction changed output.");
-        using (var tx = new OutputTransaction(options)) { await tx.RenderAsync(Analyze("public class Changed {}"), options); tx.Commit(); }
+        using (var tx = new OutputTransaction(options)) { tx.Render(Analyze("public class Changed {}"), options); tx.Commit(); }
         Check(!File.Exists(stale), "Snapshot retained deleted files.");
         var committedBeforeFailure = File.ReadAllText(entry);
         using (var tx = new OutputTransaction(options))
         {
-            await tx.RenderAsync(Example(), options);
-            try { await tx.RenderAsync(Example(), options); throw new Exception("Second render accepted."); }
+            tx.Render(Example(), options);
+            try { tx.Render(Example(), options); throw new Exception("Second render accepted."); }
             catch (InvalidOperationException) { assertions++; }
             // Removing staging forces the second rename to fail, after the destination was backed up.
             var stage = Directory.GetDirectories(Path.GetDirectoryName(options.Output)!, ".transaction.codedocs-stage-*").Single();
@@ -267,7 +255,7 @@ internal sealed class Suite
         }
         using (var tx = new OutputTransaction(options))
         {
-            try { await tx.RenderAsync(Example(), options with { Formats = ["unsupported"] }); throw new Exception("Failed renderer accepted."); }
+            try { tx.Render(Example(), options with { Formats = ["unsupported"] }); throw new Exception("Failed renderer accepted."); }
             catch (ArgumentException) { assertions++; }
             try { tx.Commit(); throw new Exception("Failed render committed."); }
             catch (InvalidOperationException) { Check(File.ReadAllText(entry) == committedBeforeFailure, "Failed renderer changed output."); }
@@ -292,6 +280,10 @@ internal sealed class Suite
         File.WriteAllText(Path.Combine(directory, "codedocs.json"), """{"formats":["json"],"visibility":"all","analysis":{"onIncomplete":"overwrite"},"html":{"search":false},"source":{"showDeclarationFiles":false}}""");
         var config = Configuration.Parse(["build", "--format", "markdown", "--visibility", "api", "--single-file"], directory);
         Check(config.Formats.SequenceEqual(new[] { "markdown" }) && config.Visibility == Visibility.Api && config.SingleFile && config.OnIncomplete == IncompletePolicy.Overwrite && !config.Search && !config.ShowDeclarationFiles, "Precedence/config failed.");
+        var toggles = Configuration.Parse(["build", "--search", "--show-declaration-files", "--single-file", "--multi-file"], directory);
+        Check(toggles.Search && toggles.ShowDeclarationFiles && !toggles.SingleFile, "CLI toggles did not override settings.");
+        Invalid(["inspect", "--clean"], directory);
+        Invalid(["build", "--types-only"], directory);
         foreach (string[] invalid in new string[][] { ["build", "--format", "html", "--single-file"], ["build", "--format", "pdf"], ["build", "--visibility", "bogus"], ["build", "--output"], ["build", "--unknown"] }) Invalid(invalid, directory);
         File.WriteAllText(Path.Combine(directory, "codedocs.json"), "{\"unexpected\":true}"); Invalid(["build"], directory);
         var child = Path.Combine(directory, "child"); Directory.CreateDirectory(child); Invalid(["build"], child);

@@ -4,7 +4,25 @@ namespace CodeDocs.Rendering;
 
 internal static class Presentation
 {
-    internal static readonly string[] Categories = ["Constructors", "Fields", "Enum Members", "Properties", "Indexers", "Events", "Methods", "Explicit Interface Implementations", "Operators", "Conversions"];
+    private static readonly string[] Categories = ["Constructors", "Fields", "Enum Members", "Properties", "Indexers", "Events", "Methods", "Explicit Interface Implementations", "Operators", "Conversions"];
+
+    internal static string Signature(SymbolDocument symbol) => string.Concat(symbol.Declaration.Select(p => p.Text));
+
+    internal static IEnumerable<(string Heading, IEnumerable<InheritedMemberDocument> Items)> Inherited(TypeDocument type) =>
+        type.InheritedMembers.GroupBy(m => (m.DeclaringType, m.TypeId, m.Category))
+            .Select(g => (g.Key.Category + " inherited from " + g.Key.DeclaringType, g.AsEnumerable()));
+
+    internal static IEnumerable<(string Heading, IReadOnlyList<AttributeDocument> Attributes)> AttributeGroups(MemberDocument member)
+    {
+        foreach (var p in member.Parameters.Where(p => p.Attributes.Count > 0))
+            yield return ("Attributes on parameter " + p.Name, p.Attributes);
+        foreach (var a in member.AccessorDetails)
+        {
+            if (a.Attributes.Count > 0) yield return ("Attributes on " + a.Kind, a.Attributes);
+            foreach (var p in a.Parameters.Where(p => p.Attributes.Count > 0))
+                yield return ("Attributes on " + a.Kind + " parameter " + p.Name, p.Attributes);
+        }
+    }
 
     internal static IEnumerable<TypeDocument> OrderTypes(IEnumerable<TypeDocument> types) =>
         types.OrderBy(t => t.Name, StringComparer.Ordinal).ThenBy(t => t.Id, StringComparer.Ordinal);

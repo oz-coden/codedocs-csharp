@@ -25,7 +25,7 @@ public static class Configuration
 
     public static BuildOptions Parse(string[] args, string currentDirectory)
     {
-        if (args.Length == 0 || args[0] != "build") throw new ArgumentExceptionWithUsage("Expected: codedocs build [input] [options].");
+        if (args.Length == 0 || args[0] is not ("build" or "inspect")) throw new ArgumentExceptionWithUsage("Expected: codedocs build|inspect [input] [options].");
         Config config = new();
         var configPath = Path.Combine(currentDirectory, "codedocs.json");
         if (File.Exists(configPath))
@@ -45,6 +45,10 @@ public static class Configuration
         var incomplete = config.Analysis?.OnIncomplete ?? "keep-existing";
         var search = config.Html?.Search ?? true;
         var single = config.Markdown?.SingleFile ?? false;
+        var inspect = args[0] == "inspect";
+        var showFiles = config.Source?.ShowDeclarationFiles ?? true;
+        string? project = null, ns = null, type = null;
+        bool typesOnly = false;
         bool verbose = false, clean = false, explicitInput = false, explicitFormats = false;
         for (var i = 1; i < args.Length; i++)
         {
@@ -53,6 +57,8 @@ public static class Configuration
                 if (++i >= args.Length || args[i].StartsWith('-')) throw new ArgumentExceptionWithUsage($"Missing value for {args[i - 1]}.");
                 return args[i];
             }
+            if (inspect && args[i] is "-o" or "--output" or "--format" or "--single-file" or "--multi-file" or "--clean" or "--search" or "--no-search" or "--show-declaration-files" or "--hide-declaration-files")
+                throw new ArgumentExceptionWithUsage(args[i] + " is only supported for build.");
             switch (args[i])
             {
                 case "-o": case "--output": output = Value(); break;
@@ -61,6 +67,14 @@ public static class Configuration
                     formats.Add(Value()); break;
                 case "--visibility": visibility = Value(); break;
                 case "--on-incomplete": incomplete = Value(); break;
+                case "--project" when inspect: project = Value(); break;
+                case "--namespace" when inspect: ns = Value(); break;
+                case "--type" when inspect: type = Value(); break;
+                case "--types-only" when inspect: typesOnly = true; break;
+                case "--multi-file": single = false; break;
+                case "--search": search = true; break;
+                case "--hide-declaration-files": showFiles = false; break;
+                case "--show-declaration-files": showFiles = true; break;
                 case "--single-file": single = true; break;
                 case "--clean": clean = true; break;
                 case "--no-search": search = false; break;
@@ -84,14 +98,14 @@ public static class Configuration
         if (string.IsNullOrWhiteSpace(output)) throw new ArgumentExceptionWithUsage("Output directory cannot be empty.");
         if (formats.Count == 0 || formats.Any(f => !CodeDocs.Rendering.SiteRenderer.Supports(f)))
             throw new ArgumentExceptionWithUsage("Formats must be html, markdown, or json.");
-        if (single && !formats.Contains("markdown")) throw new ArgumentExceptionWithUsage("--single-file requires --format markdown.");
+        if (!inspect && single && !formats.Contains("markdown")) throw new ArgumentExceptionWithUsage("--single-file requires --format markdown.");
         return new()
         {
             Input = input, Output = Path.GetFullPath(output, currentDirectory), Formats = formats.Distinct().Order(StringComparer.Ordinal).ToArray(),
             Visibility = visibility switch { "public" => Visibility.Public, "api" => Visibility.Api, "non-private" => Visibility.NonPrivate, "all" => Visibility.All, _ => throw new ArgumentExceptionWithUsage("Invalid visibility: " + visibility) },
             OnIncomplete = incomplete switch { "keep-existing" => IncompletePolicy.KeepExisting, "overwrite" => IncompletePolicy.Overwrite, "fail" => IncompletePolicy.Fail, _ => throw new ArgumentExceptionWithUsage("Invalid incomplete policy: " + incomplete) },
             Search = search, SingleFile = single, Clean = clean, Verbose = verbose,
-            ShowDeclarationFiles = config.Source?.ShowDeclarationFiles ?? true
+            ShowDeclarationFiles = showFiles, Project = project, Namespace = ns, Type = type, TypesOnly = typesOnly
         };
     }
     private static bool IsInput(string path) => Path.GetExtension(path).ToLowerInvariant() is ".sln" or ".csproj";
