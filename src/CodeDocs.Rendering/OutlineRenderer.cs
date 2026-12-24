@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CodeDocs.Model;
 using static CodeDocs.Rendering.DocumentationContent;
 
@@ -5,40 +6,103 @@ namespace CodeDocs.Rendering;
 
 public sealed record OutlineQuery(string? Project, string? Namespace, string? Type, string? Member, bool TypesOnly)
 {
-    public bool HasFilter => Project != null || Namespace != null || Type != null || Member != null;
+    public string? Text { get; init; }
+    public string? Id { get; init; }
+    public int Offset { get; init; }
+    public int? Limit { get; init; }
+    public bool Json { get; init; }
+    public bool HasFilter => Project != null || Namespace != null || Type != null || Member != null || Text != null || Id != null;
 }
 
 public static class OutlineRenderer
 {
-    public static int Write(SolutionDocument document, OutlineQuery query, TextWriter output, CancellationToken cancellationToken = default)
+    private sealed record Hit(ProjectDocument Project, TypeDocument Owner, string QualifiedName, SymbolDocument Symbol)
+    {
+        public string Signature => Presentation.Signature(Symbol).ReplaceLineEndings(" ");
+        public string Description => Summary(Symbol.Documentation).ReplaceLineEndings(" ");
+
+        public bool Matches(OutlineQuery query)
+        {
+            if (query.Id != null && query.Id != Symbol.Id) return false;
+            if (query.Text is not { } text) return true;
+            var name = Symbol is TypeDocument ? QualifiedName : Symbol.Name;
+            return name.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                Signature.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                Description.Contains(text, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private static IEnumerable<Hit> Select(SolutionDocument document, OutlineQuery query, CancellationToken token)
     {
         var projects = document.Projects.ToDictionary(p => p.Id, StringComparer.Ordinal);
-        var count = 0;
-
         foreach (var type in document.Types)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            token.ThrowIfCancellationRequested();
             var project = projects[type.ProjectId];
             var name = type.Namespace.Length == 0 ? type.Name : type.Namespace + "." + type.Name;
             if (query.Project != null && query.Project != project.Name && query.Project != project.File) continue;
             if (query.Namespace != null && query.Namespace != type.Namespace) continue;
             if (query.Type != null && query.Type != type.Name && query.Type != name) continue;
-            if (query.Member != null && !type.Members.Any(m => m.Name == query.Member)) continue;
-            if (count++ == 0 && document.State == AnalysisState.Partial) output.WriteLine("WARNING: incomplete compilation");
-            output.WriteLine($"[{project.File} | {project.Name}] {name}");
-            Print(type);
-            if (!query.TypesOnly)
-                foreach (var group in Presentation.MemberGroups(type))
-                    foreach (var member in group.Members)
-                        if (query.Member == null || query.Member == member.Name) Print(member);
+            if (query.TypesOnly)
+            {
+                if (query.Member == null || type.Members.Any(m => m.Name == query.Member))
+                    yield return new(project, type, name, type);
+                continue;
+            }
+            if (query.Member == null) yield return new(project, type, name, type);
+            foreach (var group in Presentation.MemberGroups(type))
+                foreach (var member in group.Members)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (query.Member == null || query.Member == member.Name)
+                        yield return new(project, type, name, member);
+                }
         }
-        return count;
+    }
 
-        void Print(SymbolDocument symbol)
+    public static int Write(SolutionDocument document, OutlineQuery query, TextWriter output, CancellationToken cancellationToken = default)
+    {
+        var total = 0;
+        var written = 0;
+        var page = new List<Hit>();
+        string? owner = null;
+        foreach (var hit in Select(document, query, cancellationToken))
         {
-            var summary = Summary(symbol.Documentation).ReplaceLineEndings(" ");
-            output.WriteLine((symbol is TypeDocument ? "  " : "    ") + Presentation.Signature(symbol).ReplaceLineEndings(" ") +
-                (summary.Length == 0 ? "" : " // " + summary));
+            if (!hit.Matches(query)) continue;
+            if (total++ < query.Offset || written >= (query.Limit ?? int.MaxValue)) continue;
+            if (query.Json) page.Add(hit);
+            else
+            {
+                if (written == 0 && document.State == AnalysisState.Partial) output.WriteLine("WARNING: incomplete compilation");
+                if (owner != hit.Owner.Id)
+                {
+                    owner = hit.Owner.Id;
+                    output.WriteLine($"[{hit.Project.File} | {hit.Project.Name}] {hit.QualifiedName}");
+                }
+                var indent = hit.Symbol is TypeDocument ? "  " : "    ";
+                var description = hit.Description;
+                output.WriteLine(indent + hit.Signature + (description.Length == 0 ? "" : " // " + description));
+            }
+            written++;
         }
+        if (query.Json)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            output.WriteLine(JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1, state = document.State.ToString(), total, offset = query.Offset,
+                results = page.Select(h => new
+                {
+                    id = h.Symbol.Id, name = h.Symbol.Name, project = h.Project.File,
+                    type = h.QualifiedName, typeId = h.Owner.Id,
+                    kind = h.Symbol is MemberDocument member ? member.Category : h.Owner.Kind,
+                    signature = h.Signature, summary = h.Description,
+                    references = h.Symbol.Declaration.Select(p => p.TargetId)
+                        .Concat(h.Symbol.Documentation.References.Values)
+                        .OfType<string>().Where(id => id != h.Symbol.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+                })
+            }));
+        }
+        return total;
     }
 }
