@@ -19,12 +19,9 @@ public static class WorkspaceLoader
     {
         using var workspace = MSBuildWorkspace.Create();
         workspace.LoadMetadataForReferencedProjects = false;
-        var diagnostics = new List<DiagnosticDocument>();
-        workspace.WorkspaceFailed += (_, e) =>
-        {
-            lock (diagnostics)
-                diagnostics.Add(new(e.Diagnostic.Kind == WorkspaceDiagnosticKind.Failure ? "Error" : "Warning", "MSBUILD", e.Diagnostic.Message));
-        };
+        var diagnostics = new System.Collections.Concurrent.ConcurrentQueue<DiagnosticDocument>();
+        using var registration = workspace.RegisterWorkspaceFailedHandler(e =>
+            diagnostics.Enqueue(new(e.Diagnostic.Kind == WorkspaceDiagnosticKind.Failure ? "Error" : "Warning", "MSBUILD", e.Diagnostic.Message)));
         Solution solution;
         if (Path.GetExtension(options.Input).Equals(".sln", StringComparison.OrdinalIgnoreCase))
             solution = await workspace.OpenSolutionAsync(options.Input, cancellationToken: cancellationToken);
@@ -39,7 +36,7 @@ public static class WorkspaceLoader
         {
             if (project.Language != LanguageNames.CSharp)
             {
-                diagnostics.Add(new("Warning", "UNSUPPORTED_LANGUAGE", $"Skipped non-C# project {project.Name}."));
+                diagnostics.Enqueue(new("Warning", "UNSUPPORTED_LANGUAGE", $"Skipped non-C# project {project.Name}."));
                 continue;
             }
             var compilation = await project.GetCompilationAsync(cancellationToken);
@@ -48,7 +45,7 @@ public static class WorkspaceLoader
             units.Add(new(project.Name, file, compilation));
         }
         if (units.Count == 0) throw new InvalidOperationException("No C# projects could be loaded.");
-        return new SymbolAnalyzer(units, root, options.Visibility).Analyze(Path.GetFileName(options.Input), diagnostics);
+        return new SymbolAnalyzer(units, root, options.Visibility).Analyze(Path.GetFileName(options.Input), diagnostics.ToList());
     }
 }
 
