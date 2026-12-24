@@ -97,6 +97,7 @@ internal sealed class AnalysisSession
     private void Register(ISymbol symbol) => index.Register(current.Compilation, symbol, Id(symbol));
     private string? Resolve(ISymbol? symbol) => index.Resolve(current.Compilation, symbol);
 
+    private string Relative(string path) => string.IsNullOrEmpty(path) ? "<generated>" : (Path.IsPathRooted(path) ? Path.GetRelativePath(root, path) : path).Replace('\\', '/');
     private static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns)
     {
         foreach (var child in ns.GetNamespaceMembers().OrderBy(n => n.Name, StringComparer.Ordinal))
@@ -415,8 +416,8 @@ internal sealed class AnalysisSession
             for (var parent = ParentMember(member); parent is not null; parent = ParentMember(parent)) overridden.Add(parent.OriginalDefinition);
         string Signature(ISymbol s) => s switch
         {
-            IMethodSymbol m => m.MetadataName + "`" + m.Arity + "(" + string.Join(",", m.Parameters.Select(p => p.RefKind + ":" + p.Type.ToDisplayString(TypeDisplay))) + ")",
-            IPropertySymbol p => p.MetadataName + "(" + string.Join(",", p.Parameters.Select(x => x.Type.ToDisplayString(TypeDisplay))) + ")",
+            IMethodSymbol m => m.MetadataName + "`" + m.Arity + "(" + string.Join(",", m.Parameters.Select(p => p.RefKind + ":" + p.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))) + ")",
+            IPropertySymbol p => p.MetadataName + "(" + string.Join(",", p.Parameters.Select(x => x.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))) + ")",
             _ => s.MetadataName
         };
         foreach (var member in ApiMembers(type)) signatures.Add(Signature(member));

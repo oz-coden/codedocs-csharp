@@ -144,6 +144,15 @@ internal sealed class Suite
         var type = doc.Types.Single(); Check(type.Members.Where(m => m.Name == "Get").Select(m => m.Id).Distinct().Count() == 2, "Overloads collided.");
         var parts = type.Members.Single(m => m.Name == "GetAsync").Declaration;
         Check(parts.Any(p => p.TargetId == type.Id) && !parts.Any(p => p.TargetId is not null && p.Text == "Task"), "Internal/external links incorrect.");
+        var inherited = Analyze("""
+            namespace A { public class Item {} }
+            namespace B { public class Item {} }
+            public class Parent { public void Read(A.Item x) {} public void Read(B.Item x) {} }
+            public class Derived : Parent {}
+            """);
+        Check(inherited.Types.Single(t => t.Name == "Derived").InheritedMembers
+            .Where(m => m.DeclaringType == "Parent").Select(m => m.MemberId).Distinct().Count() == 2,
+            "Same short parameter names hid inherited overloads.");
         var first = Compile("namespace Shared; public class Entry {}", "Shared");
         var second = Compile("namespace Shared; public class Entry {}", "Shared");
         var consumer = Compile("public class Client : Shared.Entry {}", "Consumer");
@@ -222,6 +231,17 @@ internal sealed class Suite
     private async Task Transactions()
     {
         var options = Options("transaction");
+        var future = Options("future-marker");
+        Directory.CreateDirectory(future.Output);
+        var markerPath = Path.Combine(future.Output, ".codedocs-output.json");
+        File.WriteAllText(markerPath, """{"generator":"CodeDocs.CSharp","markerVersion":99}""");
+        try { using var rejected = new OutputTransaction(future); throw new Exception("Unknown output format accepted."); }
+        catch (ArgumentExceptionWithUsage) { Check(File.Exists(markerPath), "Future output modified."); }
+        File.WriteAllText(markerPath, """{"generator":"CodeDocs.CSharp","version":"legacy"}""");
+        using (var legacy = new OutputTransaction(future)) { }
+        Directory.CreateDirectory(Path.Combine(future.Output, "nested", ".git"));
+        try { using var rejected = new OutputTransaction(future with { Clean = true }); throw new Exception("Nested Git directory accepted."); }
+        catch (ArgumentExceptionWithUsage) { assertions++; }
         using (var tx = new OutputTransaction(options))
         {
             try { tx.Commit(); throw new Exception("Unrendered output accepted."); }

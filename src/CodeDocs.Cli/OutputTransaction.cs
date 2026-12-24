@@ -6,6 +6,7 @@ namespace CodeDocs.Cli;
 
 public sealed class OutputTransaction : IDisposable
 {
+    private const int MarkerVersion = 1;
     private const string Marker = ".codedocs-output.json";
     private readonly string destination;
     private readonly string staging;
@@ -33,13 +34,18 @@ public sealed class OutputTransaction : IDisposable
             if (Directory.Exists(destination))
             {
                 ValidateExistingTree(destination);
-                if (File.Exists(Path.Combine(destination, ".git")) || Directory.Exists(Path.Combine(destination, ".git")) || Directory.EnumerateFiles(destination, "*", SearchOption.AllDirectories).Any(f => Path.GetExtension(f).ToLowerInvariant() is ".cs" or ".csproj" or ".sln"))
+                if (Directory.EnumerateFiles(destination, "*", SearchOption.AllDirectories).Any(f => Path.GetExtension(f).ToLowerInvariant() is ".cs" or ".csproj" or ".sln" or ".slnx"))
                     throw new ArgumentExceptionWithUsage("Output contains source files or a Git repository; choose a dedicated documentation directory.");
                 var marker = Path.Combine(destination, Marker);
                 if (File.Exists(marker))
                 {
                     using var json = JsonDocument.Parse(File.ReadAllText(marker));
-                    if (!json.RootElement.TryGetProperty("generator", out var generator) || generator.GetString() != "CodeDocs.CSharp")
+                    var metadata = json.RootElement;
+                    if (metadata.ValueKind != JsonValueKind.Object ||
+                        !metadata.TryGetProperty("generator", out var generator) ||
+                        generator.ValueKind != JsonValueKind.String || generator.GetString() != "CodeDocs.CSharp" ||
+                        (metadata.TryGetProperty("markerVersion", out var version) &&
+                         (version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var value) || value != MarkerVersion)))
                         throw new ArgumentExceptionWithUsage("Invalid CodeDocs output marker.");
                 }
                 else if (Directory.EnumerateFileSystemEntries(destination).Any() && !options.Clean)
@@ -62,6 +68,8 @@ public sealed class OutputTransaction : IDisposable
     {
         foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
         {
+            if (Path.GetFileName(entry).Equals(".git", PathComparison))
+                throw new ArgumentExceptionWithUsage("Output contains a Git repository.");
             var attributes = File.GetAttributes(entry);
             if ((attributes & FileAttributes.ReparsePoint) != 0)
                 throw new ArgumentExceptionWithUsage("Existing output contains symbolic links or reparse points.");
@@ -81,7 +89,7 @@ public sealed class OutputTransaction : IDisposable
         OutputValidator.Validate(staging);
         File.WriteAllText(Path.Combine(staging, Marker), JsonSerializer.Serialize(new
         {
-            generator = "CodeDocs.CSharp", version = ProductInfo.Version, markerVersion = 1
+            generator = "CodeDocs.CSharp", version = ProductInfo.Version, markerVersion = MarkerVersion
         }) + "\n");
         prepared = true;
     }
