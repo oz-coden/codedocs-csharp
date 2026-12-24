@@ -4,7 +4,7 @@ using CodeDocs.Rendering;
 
 internal static class MaintenanceTests
 {
-    public static async Task Attributes(Func<string, Visibility, SolutionDocument> analyze, Action<bool, string> check, string scratch)
+    public static void Attributes(Func<string, Visibility, SolutionDocument> analyze, Action<bool, string> check, string scratch)
     {
         foreach (var visibility in Enum.GetValues<Visibility>())
         {
@@ -34,7 +34,7 @@ internal static class MaintenanceTests
             check(positional.Members.Single(m => m.IsPrimaryConstructor).Parameters.Single().Attributes.Count > 0, "Record parameter attribute lost.");
             if (visibility != Visibility.Public) continue;
             var output = Path.Combine(scratch, "field-attributes");
-            await SiteRenderer.RenderAsync(doc, new BuildOptions { Input = "fixture.csproj", Output = scratch, Formats = ["html", "markdown", "json"], SingleFile = true }, output);
+            SiteRenderer.RenderSnapshot(doc, new BuildOptions { Input = "fixture.csproj", Output = scratch, Formats = ["html", "markdown", "json"], SingleFile = true }, output);
             check(File.ReadAllText(Path.Combine(output, "html/types", type.Anchor + ".html")).Contains("field: ", StringComparison.Ordinal), "Field target not rendered in HTML.");
             check(File.ReadAllText(Path.Combine(output, "markdown/api.md")).Contains("field: ", StringComparison.Ordinal), "Field target not rendered in Markdown.");
             using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "json/api.json")));
@@ -48,13 +48,13 @@ internal static class MaintenanceTests
         check(partial.State == AnalysisState.Partial && partial.Types.Single().Members.Single(m => m.Name == "Changed").Attributes.Any(a => a.Target == "field" && a.Display.Contains("Missing", StringComparison.Ordinal)), "Unbound field attribute was discarded.");
     }
 
-    public static async Task Renderers(SolutionDocument doc, Action<bool, string> check, string scratch)
+    public static void Renderers(SolutionDocument doc, Action<bool, string> check, string scratch)
     {
         // Each renderer must be usable directly from IR, independently of the format router.
         var combined = Path.Combine(scratch, "combined-renderers");
         var direct = Path.Combine(scratch, "direct-renderers");
         var options = new BuildOptions { Input = "fixture.csproj", Output = scratch, Formats = ["html", "markdown", "json"], SingleFile = true };
-        await SiteRenderer.RenderAsync(doc, options, combined);
+        SiteRenderer.RenderSnapshot(doc, options, combined);
         HtmlRenderer.Render(doc, options, Path.Combine(direct, "html"));
         MarkdownRenderer.Render(doc, options, Path.Combine(direct, "markdown"));
         JsonRenderer.Render(doc, Path.Combine(direct, "json"));
@@ -62,18 +62,16 @@ internal static class MaintenanceTests
         check(files.SequenceEqual(Directory.GetFiles(direct, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(direct, f)).Order(StringComparer.Ordinal)), "Router and direct renderer file sets differ.");
         foreach (var file in files) check(File.ReadAllBytes(Path.Combine(combined, file)).SequenceEqual(File.ReadAllBytes(Path.Combine(direct, file))), "Router changed renderer content: " + file);
         var malformed = doc with { Types = doc.Types.Select((t, i) => i == 0 ? t with { Documentation = new("<member><summary>", "<member><summary>", new Dictionary<string, string>()) } : t).ToArray() };
-        await SiteRenderer.RenderAsync(malformed, options, Path.Combine(scratch, "malformed-ir"));
+        SiteRenderer.RenderSnapshot(malformed, options, Path.Combine(scratch, "malformed-ir"));
         using var cancelled = new CancellationTokenSource(); cancelled.Cancel();
         var cancelledOutput = Path.Combine(scratch, "cancelled-render");
-        var cancelledRender = SiteRenderer.RenderAsync(doc, options, cancelledOutput, cancelled.Token);
-        check(cancelledRender.IsCanceled, "Async renderer did not return a cancelled task.");
-        try { await cancelledRender; throw new Exception("Cancellation ignored."); }
+        try { SiteRenderer.RenderSnapshot(doc, options, cancelledOutput, cancelled.Token); throw new Exception("Cancellation ignored."); }
         catch (OperationCanceledException) { check(!Directory.Exists(cancelledOutput), "Cancelled rendering wrote files."); }
-        try { await SiteRenderer.RenderAsync(doc, options with { Formats = ["unsupported"] }, Path.Combine(scratch, "invalid-format")); throw new Exception("Unknown format silently ignored."); }
+        try { SiteRenderer.RenderSnapshot(doc, options with { Formats = ["unsupported"] }, Path.Combine(scratch, "invalid-format")); throw new Exception("Unknown format silently ignored."); }
         catch (ArgumentException) { check(true, "Unsupported format rejected."); }
     }
 
-    public static async Task Xml(Func<string, SolutionDocument> analyze, Action<bool, string> check, string scratch)
+    public static void Xml(Func<string, SolutionDocument> analyze, Action<bool, string> check, string scratch)
     {
         var doc = analyze("""
             public class XmlCases {
@@ -94,7 +92,7 @@ internal static class MaintenanceTests
         check(type.Members.Single(m => m.Name == "Malformed").Documentation.RawXml.Length > 0, "Malformed raw XML was lost.");
         check(doc.Diagnostics.Any(d => d.Severity == "Warning") && type.Members.Single(m => m.Name == "Missing").Documentation.Xml.Contains("inheritdoc", StringComparison.Ordinal), "Unresolved XML inheritance was lost.");
         var output = Path.Combine(scratch, "unknown-xml");
-        await SiteRenderer.RenderAsync(doc, new BuildOptions { Input = "fixture.csproj", Output = scratch, Formats = ["html", "markdown", "json"], SingleFile = true }, output);
+        SiteRenderer.RenderSnapshot(doc, new BuildOptions { Input = "fixture.csproj", Output = scratch, Formats = ["html", "markdown", "json"], SingleFile = true }, output);
         var html = File.ReadAllText(Path.Combine(output, "html/types", type.Anchor + ".html"));
         var md = File.ReadAllText(Path.Combine(output, "markdown/api.md"));
         check(html.Contains("custom <code>content</code>", StringComparison.Ordinal), "Unknown inline XML contents were lost.");

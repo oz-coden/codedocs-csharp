@@ -6,7 +6,7 @@ CodeDocs.CSharp documents compiler facts without inferring behavior. Its outputs
 
 - **CodeDocs.Model**: Roslyn-independent semantic documents, references, stable identifiers, source declarations, diagnostics, and build options.
 - **CodeDocs.Analysis**: registers MSBuild before loading its assemblies, opens projects/solutions through MSBuildWorkspace, builds compilations, and extracts source-assembly symbols. ProjectReference projects loaded into the workspace are included.
-- **CodeDocs.Rendering**: consumes only CodeDocs.Model and the .NET base libraries. `HtmlRenderer`, `MarkdownRenderer`, and `JsonRenderer` can each render the same IR directly, without querying Roslyn. `SiteRenderer.RenderAsync` remains the format-routing entry point and chooses subdirectories when multiple formats are requested.
+- **CodeDocs.Rendering**: consumes only CodeDocs.Model and the .NET base libraries. `HtmlRenderer`, `MarkdownRenderer`, and `JsonRenderer` can each render the same IR directly, without querying Roslyn. `SiteRenderer.RenderSnapshot` is the format-routing entry point and chooses subdirectories when multiple formats are requested.
 - **CodeDocs.Cli**: validates arguments/configuration, orchestrates loading and rendering, applies incomplete-output policy, and commits output transactions.
 - **CodeDocs.Tests**: executable regression suite using real Roslyn compilations and MSBuild integration fixtures.
 
@@ -22,7 +22,7 @@ HTML owns page layout, navigation, escaping, assets, search-index serialization 
 
 Shared presentation code provides symbol-to-page ownership, stable type ordering, member grouping, XML section selection, plain-text summaries and safe reference resolution. Each renderer supplies its type paths to the shared symbol index. Signatures and visibility are decided during analysis, not reconstructed by presentation services. UTF-8/LF file writing is shared; destination locking, validation and replacement remain in the CLI transaction.
 
-The existing `SiteRenderer.Categories` and `SiteRenderer.JsonOptions` entry points remain available for compatibility. No renderer interface, plugin protocol or dependency-injection framework is required to add a format: a renderer consumes the model and the router selects it.
+`inspect` uses an independent `OutlineQuery` and writes the selected declarations and XML summaries to a TextWriter. Filters are applied after compilation. Diagnostics use stderr. Only `build` enters the output transaction. WorkspaceLoader receives the input path and visibility.
 
 ## Information preservation
 
@@ -30,7 +30,7 @@ The model retains original and expanded documentation XML, ordered XML nodes and
 
 Display filtering is applied consistently to the exported snapshot and link index. It does not change the underlying compilation. Generated declarations and compiler-synthesized API members are considered alongside source-written declarations.
 
-Attribute extraction is isolated in `AttributeReader`, including typed constants used by attribute arguments, field constants and optional defaults. The contextual `symbol` target is retained for compatibility; the owning IR node distinguishes type, property, event, field, parameter, accessor, generic parameter or assembly attributes. Explicit `return`, `module` and associated `field` targets are stored separately. Auto-property backing-field attributes come from associated Roslyn field symbols. Field-like event backing fields are not exposed through Roslyn's public member enumeration, so their field-target attributes are obtained from bound attribute operations, including constructor, named and typed argument values. Unbound attributes in partial compilations retain their source spelling. No backing field is promoted into a normal public member.
+Attribute extraction is isolated in `AttributeReader`, including typed constants used by attribute arguments, field constants and optional defaults. The contextual `symbol` target denotes an attribute on its owning symbol; the owning IR node distinguishes type, property, event, field, parameter, accessor, generic parameter or assembly attributes. Explicit `return`, `module` and associated `field` targets are stored separately. Auto-property backing-field attributes come from associated Roslyn field symbols. Field-like event backing fields are not exposed through Roslyn's public member enumeration, so their field-target attributes are obtained from bound attribute operations, including constructor, named and typed argument values. Unbound attributes in partial compilations retain their source spelling. No backing field is promoted into a normal public member.
 
 ## Deterministic rendering
 
@@ -45,7 +45,7 @@ The HTML search index has both JSON and script representations. The script repre
 3. Stop for Fatal, or Partial with keep-existing/fail.
 4. Acquire an exclusive output lock and validate the destination.
 5. Render every selected format into a sibling staging directory.
-6. Validate required entrypoints, nonempty files, and HTML link targets/anchors.
+6. Validate required entrypoints, nonempty files, and generated HTML and Markdown link targets/anchors.
 7. Rename an existing destination to a sibling backup.
 8. Rename staging to destination; restore the backup if this fails.
 9. Remove the backup after the new snapshot is committed.
@@ -56,7 +56,7 @@ The rename sequence is recoverable for ordinary I/O failures; it is not a filesy
 
 ## Extension points
 
-JSON serializes the semantic model directly. toolVersion identifies the producing build, not a stable schema. The output directory marker has a separate markerVersion (1); legacy markers without this field remain readable. A future stable JSON schema or MCP adapter should sit above this model. Extension reverse indexes, generated-source filtering, source-repository URLs, and additional renderers can be added without coupling renderers to compiler symbols.
+`JsonRenderer` projects the root and selects nested fields explicitly for `schemaVersion: 1`. Source locations contain only file, line and generated status. `toolVersion` identifies the producer. The output directory marker has an independent required `markerVersion` of 1.
 
 ## Structured values and XML inheritance
 
@@ -66,12 +66,12 @@ XML reading is isolated from symbol extraction. Inheritdoc expands documented ov
 
 ## Regression verification
 
-The executable test suite covers semantic extraction, independent renderer entry points, associated-field attribute targets, XML inheritance/preservation, escaping, link integrity and transaction failures. `--export-snapshots <directory>` exports three fixed compiler fixtures in HTML, JSON and both Markdown layouts. `scripts/compare_renderer_baseline.py <directory>` renders the same exported IR with the historical renderer and compares file sets and bytes; the baseline commit must be present in local Git history. This isolates renderer compatibility from analyzer or project-source changes. Intentional attribute and XML corrections have separate focused regression cases.
+The executable test suite covers semantic extraction, independent renderer entry points, associated-field attribute targets, XML inheritance/preservation, escaping, link integrity and transaction failures. The installed CLI test checks stdout isolation, filtering, JSON version and implementation exclusion on a standalone project.
 
-CI runs this comparison and the complete test suite on Linux and Windows. The self-documentation workflow also installs the packaged CLI, documents the solution with all/public visibility, checks links and search coverage, and compares two independent generations byte for byte within each environment.
+CI runs the complete test suite on Linux and Windows. The self-documentation workflow also installs the packaged CLI, documents the solution with all/public visibility, checks links and search coverage, and compares two independent generations byte for byte within each environment.
 
 ## Resolution and build boundaries
 
-Each Analyze call creates a fresh session. SymbolIndex uses the assembly identity and documentation ID to locate candidates, then checks the owning compilation for project references. Ambiguous metadata references remain unlinked with CDREF001. VisibilityPolicy checks enclosing types and explicit interface contracts. File-local types are included only in all mode.
+Each Analyze call creates a fresh session. SymbolIndex uses the assembly identity and documentation ID to locate candidates, then checks the owning compilation for project references. Ambiguous metadata references remain unlinked with CDREF001. Ambiguous documentation IDs generate CDREF002 and remain unresolved. VisibilityPolicy checks enclosing types and explicit interface contracts. File-local types are included only in all mode.
 
 SiteRenderer registers each format with its entry point. OutputTransaction validates the returned paths before committing the snapshot. Directory.Build.props defines the product version. The CLI, analysis metadata, marker and package derive it from the same build.

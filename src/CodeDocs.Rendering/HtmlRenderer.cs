@@ -118,7 +118,7 @@ public static class HtmlRenderer
             b.Append("<table><thead><tr><th>Member</th><th>Description</th></tr></thead><tbody>");
             foreach (var member in members)
             {
-                var name = string.Concat(member.Declaration.Select(p => p.Text));
+                var name = Presentation.Signature(member);
                 var summary = Summary(member.Documentation);
                 b.Append("<tr><th scope=\"row\"><code>" + Linked(name, "#" + member.Anchor) + "</code></th><td>" + E(summary) + "</td></tr>");
             }
@@ -126,10 +126,10 @@ public static class HtmlRenderer
             b.Append("</tbody></table>");
         }
 
-        foreach (var group in type.InheritedMembers.GroupBy(m => (m.DeclaringType, m.TypeId, m.Category)))
+        foreach (var group in Presentation.Inherited(type))
         {
-            b.Append(Heading(group.Key.Category + " inherited from " + group.Key.DeclaringType, 3));
-            b.Append(List(group.Select(m => Linked(m.Name, m.MemberId is null ? null : link(m.MemberId)))));
+            b.Append(Heading(group.Heading, 3));
+            b.Append(List(group.Items.Select(m => Linked(m.Name, m.MemberId is null ? null : link(m.MemberId)))));
         }
 
         foreach (var(category, members)in groups)
@@ -174,16 +174,8 @@ public static class HtmlRenderer
     {
         string Heading(string name) => "<h4>" + E(name) + "</h4>";
         var b = new StringBuilder(Attributes(member.Attributes, link));
-        foreach (var parameter in member.Parameters.Where(p => p.Attributes.Count > 0))
-            b.Append(Heading("Attributes on parameter " + parameter.Name) + Attributes(parameter.Attributes, link, false));
-        foreach (var accessor in member.AccessorDetails)
-        {
-            if (accessor.Attributes.Count > 0)
-                b.Append(Heading("Attributes on " + accessor.Kind) + Attributes(accessor.Attributes, link, false));
-            foreach (var parameter in accessor.Parameters.Where(p => p.Attributes.Count > 0))
-                b.Append(Heading("Attributes on " + accessor.Kind + " parameter " + parameter.Name) + Attributes(parameter.Attributes, link, false));
-        }
-
+        foreach (var group in Presentation.AttributeGroups(member))
+            b.Append(Heading(group.Heading) + Attributes(group.Attributes, link, false));
         return b.ToString();
     }
 

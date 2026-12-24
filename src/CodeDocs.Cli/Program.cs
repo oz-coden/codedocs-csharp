@@ -10,26 +10,35 @@ public static class Program
     public static async Task<int> RunAsync(string[] args, string currentDirectory, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         if (args.SequenceEqual(new[] { "--version" })) { await output.WriteLineAsync("CodeDocs.CSharp " + ProductInfo.Version); return 0; }
-        if (args.SequenceEqual(new[] { "--help" }) || args.SequenceEqual(new[] { "build", "--help" }))
+        if (args.SequenceEqual(new[] { "--help" }) || args is ["build" or "inspect", "--help"])
         { await output.WriteLineAsync(Help); return 0; }
         BuildOptions? options = null;
         try
         {
-            options = Configuration.Parse(args, currentDirectory);
-            var document = await WorkspaceLoader.LoadAsync(options, cancellationToken);
-            await output.WriteLineAsync($"Projects: {document.Projects.Count}\nTypes: {document.Types.Count}\nMembers: {document.Types.Sum(t => t.Members.Count)}\nWarnings: {document.Diagnostics.Count(d => d.Severity == "Warning")}\nCompilation errors: {document.Diagnostics.Count(d => d.Severity == "Error")}\nAnalysis: {document.State}");
+            var command = Configuration.Parse(args, currentDirectory);
+            options = command.Options;
+            var document = await WorkspaceLoader.LoadAsync(options.Input, options.Visibility, cancellationToken);
+            var inspect = command.Query != null;
+            await (inspect ? error : output).WriteLineAsync($"Projects: {document.Projects.Count}\nTypes: {document.Types.Count}\nMembers: {document.Types.Sum(t => t.Members.Count)}\nWarnings: {document.Diagnostics.Count(d => d.Severity == "Warning")}\nCompilation errors: {document.Diagnostics.Count(d => d.Severity == "Error")}\nAnalysis: {document.State}");
             foreach (var diagnostic in document.Diagnostics.Where(d => options.Verbose || d.Severity == "Error"))
                 await error.WriteLineAsync($"{diagnostic.File}{(diagnostic.Line is null ? "" : ":" + diagnostic.Line)} {diagnostic.Severity} {diagnostic.Code}: {diagnostic.Message}".TrimStart());
             if (document.State == AnalysisState.Fatal) return 1;
             if (document.State == AnalysisState.Partial && options.OnIncomplete != IncompletePolicy.Overwrite)
             {
                 await error.WriteLineAsync(options.OnIncomplete == IncompletePolicy.KeepExisting
-                    ? "Incomplete compilation: existing output was kept. Use analysis.onIncomplete=overwrite to publish partial output."
+                    ? "Incomplete compilation: existing output was kept. Use --on-incomplete overwrite to allow partial output."
                     : "Compilation errors: generation failed according to analysis.onIncomplete=fail.");
                 return 2;
             }
+            if (command.Query is { } query)
+            {
+                var count = CodeDocs.Rendering.OutlineRenderer.Write(document, query, output, cancellationToken);
+                if (count == 0 && query.HasFilter)
+                    throw new ArgumentExceptionWithUsage("No matching visible API.");
+                return document.State == AnalysisState.Success ? 0 : 2;
+            }
             using var transaction = new OutputTransaction(options);
-            await transaction.RenderAsync(document, options, cancellationToken);
+            transaction.Render(document, options, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             transaction.Commit();
             await output.WriteLineAsync("Output: " + options.Output);
@@ -48,11 +57,19 @@ public static class Program
 
         codedocs build [input.sln|input.csproj] [options]
 
+        codedocs inspect [input.sln|input.csproj] [--types-only] [--project NAME] [--namespace NAME] [--type NAME] [--member NAME]
+        inspect writes declarations to stdout and diagnostics to stderr. Filters are exact, case-sensitive
+        and combined with AND. Use --visibility, --verbose and --on-incomplete with either command.
+
         -o, --output <directory>         Output directory (default: docs/api)
         --format <html|markdown|json>    Repeat to select multiple formats
         --visibility <public|api|non-private|all>
         --on-incomplete <keep-existing|overwrite|fail>
         --single-file                   Write Markdown to api.md
+        --multi-file                    Write separate Markdown files
+        --search                        Enable HTML search
+        --show-declaration-files        Show declaration locations in HTML and Markdown
+        --hide-declaration-files        Hide declaration locations in HTML and Markdown
         --clean                         Adopt/replace an unmanaged output directory
         --no-search                     Disable HTML search
         --verbose                       Print all diagnostics

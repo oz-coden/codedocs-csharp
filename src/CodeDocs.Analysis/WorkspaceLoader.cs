@@ -8,14 +8,14 @@ namespace CodeDocs.Analysis;
 
 public static class WorkspaceLoader
 {
-    public static Task<SolutionDocument> LoadAsync(BuildOptions options, CancellationToken cancellationToken = default)
+    public static Task<SolutionDocument> LoadAsync(string input, Visibility visibility, CancellationToken cancellationToken = default)
     {
         if (!MSBuildLocator.IsRegistered) MSBuildLocator.RegisterDefaults();
-        return LoadRegisteredAsync(options, cancellationToken);
+        return LoadRegisteredAsync(input, visibility, cancellationToken);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<SolutionDocument> LoadRegisteredAsync(BuildOptions options, CancellationToken cancellationToken)
+    private static async Task<SolutionDocument> LoadRegisteredAsync(string input, Visibility visibility, CancellationToken cancellationToken)
     {
         using var workspace = MSBuildWorkspace.Create();
         workspace.LoadMetadataForReferencedProjects = false;
@@ -23,16 +23,16 @@ public static class WorkspaceLoader
         using var registration = workspace.RegisterWorkspaceFailedHandler(e =>
             diagnostics.Enqueue(new(e.Diagnostic.Kind == WorkspaceDiagnosticKind.Failure ? "Error" : "Warning", "MSBUILD", e.Diagnostic.Message)));
         Solution solution;
-        if (Path.GetExtension(options.Input).Equals(".sln", StringComparison.OrdinalIgnoreCase))
-            solution = await workspace.OpenSolutionAsync(options.Input, cancellationToken: cancellationToken);
+        if (Path.GetExtension(input).Equals(".sln", StringComparison.OrdinalIgnoreCase))
+            solution = await workspace.OpenSolutionAsync(input, cancellationToken: cancellationToken);
         else
-            solution = (await workspace.OpenProjectAsync(options.Input, cancellationToken: cancellationToken)).Solution;
+            solution = (await workspace.OpenProjectAsync(input, cancellationToken: cancellationToken)).Solution;
         var snapshot = diagnostics.ToArray();
         if (snapshot.Any(d => d.Severity == "Error"))
-            return new(Path.GetFileNameWithoutExtension(options.Input), Path.GetFileName(options.Input), ProductInfo.Version,
+            return new(Path.GetFileNameWithoutExtension(input), Path.GetFileName(input), ProductInfo.Version,
                 AnalysisState.Fatal, [], [], [], snapshot.OrderBy(d => d.Message, StringComparer.Ordinal).ToArray());
         var units = new List<CompilationUnit>();
-        var root = Path.GetDirectoryName(options.Input)!;
+        var root = Path.GetDirectoryName(input)!;
         foreach (var project in solution.Projects.OrderBy(p => p.FilePath, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal))
         {
             if (project.Language != LanguageNames.CSharp)
@@ -48,9 +48,9 @@ public static class WorkspaceLoader
         if (units.Count == 0) throw new InvalidOperationException("No C# projects could be loaded.");
         snapshot = diagnostics.ToArray();
         if (snapshot.Any(d => d.Severity == "Error"))
-            return new(Path.GetFileNameWithoutExtension(options.Input), Path.GetFileName(options.Input), ProductInfo.Version,
+            return new(Path.GetFileNameWithoutExtension(input), Path.GetFileName(input), ProductInfo.Version,
                 AnalysisState.Fatal, [], [], [], snapshot.OrderBy(d => d.Message, StringComparer.Ordinal).ToArray());
-        return new SymbolAnalyzer(units, root, options.Visibility).Analyze(Path.GetFileName(options.Input), snapshot);
+        return new SymbolAnalyzer(units, root, visibility).Analyze(Path.GetFileName(input), snapshot);
     }
 }
 

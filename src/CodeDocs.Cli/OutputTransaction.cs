@@ -44,8 +44,8 @@ public sealed class OutputTransaction : IDisposable
                     if (metadata.ValueKind != JsonValueKind.Object ||
                         !metadata.TryGetProperty("generator", out var generator) ||
                         generator.ValueKind != JsonValueKind.String || generator.GetString() != "CodeDocs.CSharp" ||
-                        (metadata.TryGetProperty("markerVersion", out var version) &&
-                         (version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var value) || value != MarkerVersion)))
+                        !metadata.TryGetProperty("markerVersion", out var version) ||
+                        version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var value) || value != MarkerVersion)
                         throw new ArgumentExceptionWithUsage("Invalid CodeDocs output marker.");
                 }
                 else if (Directory.EnumerateFileSystemEntries(destination).Any() && !options.Clean)
@@ -76,12 +76,11 @@ public sealed class OutputTransaction : IDisposable
             if ((attributes & FileAttributes.Directory) != 0) ValidateExistingTree(entry);
         }
     }
-    public async Task RenderAsync(SolutionDocument document, BuildOptions options, CancellationToken cancellationToken = default)
+    public void Render(SolutionDocument document, BuildOptions options, CancellationToken cancellationToken = default)
     {
         if (renderStarted) throw new InvalidOperationException("An output transaction can render only once.");
         renderStarted = true;
         var entries = SiteRenderer.RenderSnapshot(document, options, staging, cancellationToken);
-        await Task.CompletedTask;
         var files = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories).ToArray();
         if (files.Length == 0 || files.Any(f => new FileInfo(f).Length == 0)) throw new IOException("Rendered output validation failed.");
         foreach (var entry in entries)

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using CodeDocs.Model;
 
 namespace CodeDocs.Rendering;
@@ -6,10 +5,6 @@ namespace CodeDocs.Rendering;
 /// <summary>Routes selected formats into their output directories. Replacement is owned by the caller.</summary>
 public static class SiteRenderer
 {
-    // Keep the original entry points available to existing consumers.
-    public static readonly string[] Categories = Presentation.Categories;
-    public static readonly JsonSerializerOptions JsonOptions = JsonRenderer.Options;
-
     private sealed record Format(Func<BuildOptions, string> Entry,
         Action<SolutionDocument, BuildOptions, string> Render);
 
@@ -21,12 +16,6 @@ public static class SiteRenderer
     };
 
     public static bool Supports(string? format) => format is not null && Formats.ContainsKey(format);
-
-    public static async Task RenderAsync(SolutionDocument document, BuildOptions options, string destination, CancellationToken cancellationToken = default)
-    {
-        RenderSnapshot(document, options, destination, cancellationToken);
-        await Task.CompletedTask;
-    }
 
     public static IReadOnlyList<string> RenderSnapshot(SolutionDocument document, BuildOptions options,
         string destination, CancellationToken cancellationToken = default)

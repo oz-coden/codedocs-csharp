@@ -36,8 +36,17 @@ internal sealed class XmlDocumentationReader(Compilation compilation, Func<ISymb
         }
     }
 
-    private ISymbol? Reference(string cref) => DocumentationCommentId.GetFirstSymbolForDeclarationId(cref, compilation)
-        ?? DocumentationCommentId.GetFirstSymbolForReferenceId(cref, compilation);
+    private ISymbol? Reference(string cref)
+    {
+        var symbols = DocumentationCommentId.GetSymbolsForDeclarationId(cref, compilation);
+        if (symbols.IsDefaultOrEmpty)
+            symbols = DocumentationCommentId.GetSymbolsForReferenceId(cref, compilation);
+        if (symbols.IsDefaultOrEmpty) return null;
+        var unique = symbols.Distinct(SymbolEqualityComparer.Default).Take(2).ToArray();
+        if (unique.Length == 1) return unique[0];
+        diagnostics.Add(new("Warning", "CDREF002", $"Ambiguous XML reference {cref}. Reference left unresolved."));
+        return null;
+    }
     private void Warn(string code, ISymbol symbol, string message) => diagnostics.Add(new("Warning", code, symbol.ToDisplayString() + ": " + message));
     private static XElement Parse(string text)
     {
