@@ -29,7 +29,11 @@ jobs:
       - run: dotnet restore samples/Example/Example.csproj
       - run: dotnet run --project src/CodeDocs.Cli -c Release --no-build -- build samples/Example/Example.csproj --format html --format markdown --format json --single-file -o artifacts/example
       - run: dotnet pack src/CodeDocs.Cli -c Release --no-build -o artifacts/packages
-      - run: dotnet tool install --tool-path artifacts/tool CodeDocs.CSharp --version 0.1.0 --add-source ./artifacts/packages
+      - shell: bash
+        run: |
+          version=$(dotnet msbuild src/CodeDocs.Cli/CodeDocs.Cli.csproj -getProperty:Version | tr -d '\r')
+          dotnet tool install --tool-path artifacts/tool CodeDocs.CSharp --version "$version" --add-source ./artifacts/packages
+          test "$(artifacts/tool/codedocs --version | tr -d '\r')" = "CodeDocs.CSharp $version"
       - shell: bash
         run: artifacts/tool/codedocs --version
       - name: Verify installed tool on a standalone C# 14 project

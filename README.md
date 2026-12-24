@@ -78,7 +78,7 @@ dotnet run --project src/CodeDocs.Cli -- build samples/Example/Example.csproj -o
 | --- | --- |
 | `public` | 外部アセンブリから実効的に public な API |
 | `api` | public と、protected / protected internal の継承者向け API |
-| `non-private` | internal、private protected を含み、private を除外 |
+| `non-private` | internal、private protected を含み、private と file ローカル型を除外 |
 | `all` | private、file ローカル型も含む |
 
 包含型の可視性も考慮します。`internal class` 内の `public` メンバは `public` モードには現れません。可視なインターフェイスの明示的実装は独立カテゴリに表示します。
@@ -121,7 +121,7 @@ class / struct / readonly・ref struct / record / record struct / interface / en
 
 nullable、dynamic、名前付き tuple、ポインタ、ref / in / out、params、既定値、init、accessor の可視性、ジェネリック制約・変性、属性を保持します。partial 宣言は型として統合し、宣言元の情報も残します。Compilation に含まれる生成コードや record の生成 API を暗黙に除外しません。
 
-内部リンクは解析対象に含まれるシンボルだけに生成します。BCL や NuGet の型は表示しますが、外部 URL を推測しません。継承メンバは元のメンバへの参照として表示します。
+内部リンクは解析対象に含まれるシンボルだけに生成します。参照先が複数あり特定できない場合はリンクを省略し、`CDREF001` を報告します。BCL や NuGet の型は表示しますが、外部 URL を推測しません。継承メンバは元のメンバへの参照として表示します。
 
 XML Documentation は summary / remarks / param / typeparam / returns / exception / example / value / see / seealso / inheritdoc と、code / c / para / list を扱います。明示的な cref、override、インターフェイス実装から `inheritdoc` を解決し、XPath `path` による部分選択にも対応します。継承した param / typeparam とそのインライン参照は、引数の位置に従って継承先の名前へ対応付けます。ローカルの説明を優先し、不正な XPath・空の選択・循環は警告として元の記述を保持します。表形式の XML list は HTML / Markdown の表へ出力します。コメントがなければ説明文を生成しません。
 

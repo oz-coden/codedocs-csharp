@@ -1,5 +1,7 @@
 <Project>
   <PropertyGroup>
+    <Version>0.1.0</Version>
+    <MSBuildFrameworkVersion>17.11.31</MSBuildFrameworkVersion>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>14.0</LangVersion>
     <Nullable>enable</Nullable>
@@ -8,8 +10,4 @@
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
   </PropertyGroup>
-  <!-- Load MSBuild from the SDK selected by MSBuildLocator. -->
-  <ItemGroup Condition="'$(MSBuildProjectName)' == 'CodeDocs.Analysis' Or '$(MSBuildProjectName)' == 'CodeDocs.Cli' Or '$(MSBuildProjectName)' == 'CodeDocs.Tests'">
-    <PackageReference Include="Microsoft.Build.Framework" Version="17.11.31" ExcludeAssets="runtime" PrivateAssets="all" />
-  </ItemGroup>
 </Project>

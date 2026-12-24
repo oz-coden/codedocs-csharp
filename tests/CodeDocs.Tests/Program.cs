@@ -128,6 +128,13 @@ internal sealed class Suite
         Check(api.Members.Any(m => m.Name == "Protected") && api.Members.Any(m => m.Name == "ProtectedInternal"), "Protected API missing.");
         Check(!api.Members.Any(m => m.Name is "PrivateProtected" or "Internal"), "Assembly-only API leaked.");
         var non = Analyze(source, Visibility.NonPrivate);
+        Check(non.Types.All(t => t.Accessibility != "file"), "File-local type leaked into non-private.");
+        var contracts = Analyze("""
+            public interface IContract { internal void Hidden(); void Visible(); }
+            public class Impl : IContract { void IContract.Hidden() {} void IContract.Visible() {} }
+            """);
+        Check(contracts.State == AnalysisState.Success && contracts.Types.Single(t => t.Name == "Impl")
+            .Members.Count(m => m.Category == "Explicit Interface Implementations") == 1, "Interface contract visibility ignored.");
         Check(non.Types.Any(t => t.Name == "Hidden.Nested") && !non.Types.Single(t => t.Name == "Outer").Members.Any(m => m.Name == "Private"), "Non-private filtering failed.");
         var all = Analyze(source, Visibility.All); Check(all.Types.Any(t => t.Accessibility == "file") && all.Types.Single(t => t.Name == "Outer").Members.Any(m => m.Name == "Private"), "All filtering failed.");
     }
@@ -137,6 +144,22 @@ internal sealed class Suite
         var type = doc.Types.Single(); Check(type.Members.Where(m => m.Name == "Get").Select(m => m.Id).Distinct().Count() == 2, "Overloads collided.");
         var parts = type.Members.Single(m => m.Name == "GetAsync").Declaration;
         Check(parts.Any(p => p.TargetId == type.Id) && !parts.Any(p => p.TargetId is not null && p.Text == "Task"), "Internal/external links incorrect.");
+        var first = Compile("namespace Shared; public class Entry {}", "Shared");
+        var second = Compile("namespace Shared; public class Entry {}", "Shared");
+        var consumer = Compile("public class Client : Shared.Entry {}", "Consumer");
+        SymbolAnalyzer Create(CSharpCompilation client) => new([
+            new("A", "A.csproj", first), new("B", "B.csproj", second),
+            new("C", "C.csproj", client)], root, Visibility.Public);
+        var analyzer = Create(consumer.AddReferences(second.ToMetadataReference()));
+        analyzer.Analyze("Input.sln", [new("Error", "OLD", "Previous invocation")]);
+        var linked = analyzer.Analyze("Input.sln");
+        Check(linked.State == AnalysisState.Success && linked.Types.Single(t => t.Name == "Client").BaseType?.TargetId ==
+            linked.Types.Single(t => t.ProjectId == "B.csproj|B").Id, "Actual project reference or analysis isolation lost.");
+        using var image = new MemoryStream();
+        Check(first.Emit(image).Success, "Cannot emit ambiguity fixture.");
+        var ambiguous = Create(consumer.AddReferences(MetadataReference.CreateFromImage(image.ToArray()))).Analyze("Input.sln");
+        Check(ambiguous.Types.Single(t => t.Name == "Client").BaseType?.TargetId is null &&
+            ambiguous.Diagnostics.Any(x => x.Code == "CDREF001"), "Ambiguous metadata linked arbitrarily.");
         var duplicate = new SymbolAnalyzer([new("A", "A.csproj", Compile("namespace Same; public class Item {}", "A")), new("B", "B.csproj", Compile("namespace Same; public class Item {}", "B"))], root, Visibility.Public).Analyze("Input.sln");
         Check(duplicate.Types.Select(t => t.Anchor).Distinct().Count() == 2, "Cross-project IDs collided.");
         Check(type.Anchor == Analyze("public class Item {}").Types.Single().Anchor, "Type anchor changed with members.");

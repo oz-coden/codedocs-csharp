@@ -9,7 +9,7 @@ public static class Program
 
     public static async Task<int> RunAsync(string[] args, string currentDirectory, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
-        if (args.SequenceEqual(new[] { "--version" })) { await output.WriteLineAsync("CodeDocs.CSharp 0.1.0"); return 0; }
+        if (args.SequenceEqual(new[] { "--version" })) { await output.WriteLineAsync("CodeDocs.CSharp " + ProductInfo.Version); return 0; }
         if (args.SequenceEqual(new[] { "--help" }) || args.SequenceEqual(new[] { "build", "--help" }))
         { await output.WriteLineAsync(Help); return 0; }
         BuildOptions? options = null;

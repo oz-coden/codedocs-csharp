@@ -72,17 +72,17 @@ public sealed class OutputTransaction : IDisposable
     {
         if (renderStarted) throw new InvalidOperationException("An output transaction can render only once.");
         renderStarted = true;
-        await SiteRenderer.RenderAsync(document, options, staging, cancellationToken);
+        var entries = SiteRenderer.RenderSnapshot(document, options, staging, cancellationToken);
+        await Task.CompletedTask;
         var files = Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories).ToArray();
         if (files.Length == 0 || files.Any(f => new FileInfo(f).Length == 0)) throw new IOException("Rendered output validation failed.");
-        foreach (var format in options.Formats)
-        {
-            var root = options.Formats.Count > 1 ? Path.Combine(staging, format) : staging;
-            var entry = format switch { "html" => "index.html", "markdown" => options.SingleFile ? "api.md" : "README.md", _ => "api.json" };
-            if (!File.Exists(Path.Combine(root, entry))) throw new IOException("Missing output entry: " + entry);
-        }
+        foreach (var entry in entries)
+            if (!File.Exists(entry)) throw new IOException("Missing output entry: " + Path.GetFileName(entry));
         OutputValidator.Validate(staging);
-        File.WriteAllText(Path.Combine(staging, Marker), "{\n  \"generator\": \"CodeDocs.CSharp\",\n  \"version\": \"0.1.0\"\n}\n");
+        File.WriteAllText(Path.Combine(staging, Marker), JsonSerializer.Serialize(new
+        {
+            generator = "CodeDocs.CSharp", version = ProductInfo.Version, markerVersion = 1
+        }) + "\n");
         prepared = true;
     }
     public void Commit()

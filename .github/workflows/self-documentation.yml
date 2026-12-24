@@ -20,7 +20,11 @@ jobs:
           python-version: '3.12'
       - run: dotnet build CodeDocs.CSharp.sln -c Release
       - run: dotnet pack src/CodeDocs.Cli -c Release --no-build -o artifacts/packages
-      - run: dotnet tool install --tool-path artifacts/tool CodeDocs.CSharp --version 0.1.0 --add-source ./artifacts/packages
+      - shell: bash
+        run: |
+          version=$(dotnet msbuild src/CodeDocs.Cli/CodeDocs.Cli.csproj -getProperty:Version | tr -d '\r')
+          dotnet tool install --tool-path artifacts/tool CodeDocs.CSharp --version "$version" --add-source ./artifacts/packages
+          test "$(artifacts/tool/codedocs --version | tr -d '\r')" = "CodeDocs.CSharp $version"
       - name: Document all symbols using the installed tool
         shell: bash
         run: artifacts/tool/codedocs build CodeDocs.CSharp.sln --visibility all --format html --format markdown --format json --single-file -o artifacts/self-all

@@ -7,12 +7,18 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CodeDocs.Analysis;
 
-public sealed class SymbolAnalyzer
+public sealed class SymbolAnalyzer(IReadOnlyList<CompilationUnit> units, string root, Visibility visibility)
+{
+    public SolutionDocument Analyze(string input, IEnumerable<DiagnosticDocument>? initialDiagnostics = null) =>
+        new AnalysisSession(units, root, visibility).Analyze(input, initialDiagnostics);
+}
+
+internal sealed class AnalysisSession
 {
     private readonly IReadOnlyList<CompilationUnit> units;
     private readonly string root;
-    private readonly Visibility visibility;
-    private readonly Dictionary<string, List<(string Project, string Id)>> ids = new(StringComparer.Ordinal);
+    private readonly VisibilityPolicy policy;
+    private readonly SymbolIndex index;
     private readonly List<DiagnosticDocument> diagnostics = [];
     private CompilationUnit current = null!;
     private string projectId = "";
@@ -31,11 +37,12 @@ public sealed class SymbolAnalyzer
     private static readonly SymbolDisplayFormat TypeDisplay = Display.WithGenericsOptions(
         SymbolDisplayGenericsOptions.IncludeTypeParameters | SymbolDisplayGenericsOptions.IncludeVariance);
 
-    public SymbolAnalyzer(IReadOnlyList<CompilationUnit> units, string root, Visibility visibility)
+    internal AnalysisSession(IReadOnlyList<CompilationUnit> units, string root, Visibility visibility)
     {
         this.units = units;
         this.root = root;
-        this.visibility = visibility;
+        policy = new(visibility);
+        index = new(diagnostics);
     }
 
     public SolutionDocument Analyze(string input, IEnumerable<DiagnosticDocument>? initialDiagnostics = null)
@@ -46,9 +53,9 @@ public sealed class SymbolAnalyzer
             current = unit; projectId = ProjectId(unit);
             foreach (var type in Types(unit.Compilation.Assembly.GlobalNamespace))
             {
-                if (!Visible(type)) continue;
+                if (!policy.Visible(type)) continue;
                 Register(type);
-                foreach (var member in ApiMembers(type).Where(Visible)) Register(member);
+                foreach (var member in ApiMembers(type).Where(policy.Visible)) Register(member);
             }
         }
         var projects = new List<ProjectDocument>();
@@ -64,7 +71,7 @@ public sealed class SymbolAnalyzer
                     diagnostic.Location.IsInSource ? Relative(span.Path) : null,
                     diagnostic.Location.IsInSource ? span.StartLinePosition.Line + 1 : null));
             }
-            var projectTypes = Types(unit.Compilation.Assembly.GlobalNamespace).Where(Visible).Select(BuildType).OrderBy(t => t.Id, StringComparer.Ordinal).ToArray();
+            var projectTypes = Types(unit.Compilation.Assembly.GlobalNamespace).Where(policy.Visible).Select(BuildType).OrderBy(t => t.Id, StringComparer.Ordinal).ToArray();
             types.AddRange(projectTypes);
             var parse = unit.Compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions;
             projects.Add(new(projectId, unit.Name, unit.File, unit.Compilation.AssemblyName ?? unit.Name,
@@ -76,7 +83,7 @@ public sealed class SymbolAnalyzer
         }
         var orderedTypes = types.OrderBy(t => t.Id, StringComparer.Ordinal).ToArray();
         var orderedDiagnostics = diagnostics.Select(d => d with { Message = d.Message.Replace(root + Path.DirectorySeparatorChar, "", StringComparison.Ordinal) }).Distinct().OrderBy(d => d.File, StringComparer.Ordinal).ThenBy(d => d.Line).ThenBy(d => d.Code, StringComparer.Ordinal).ThenBy(d => d.Message, StringComparer.Ordinal).ToArray();
-        return new(Path.GetFileNameWithoutExtension(input), Path.GetFileName(input), "0.1.0",
+        return new(Path.GetFileNameWithoutExtension(input), Path.GetFileName(input), ProductInfo.Version,
             orderedDiagnostics.Any(d => d.Severity == "Error") ? AnalysisState.Partial : AnalysisState.Success,
             projects.OrderBy(p => p.Id, StringComparer.Ordinal).ToArray(),
             orderedTypes.GroupBy(t => t.Namespace).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new NamespaceDocument(g.Key, g.Select(t => t.Id).ToArray())).ToArray(),
@@ -86,22 +93,10 @@ public sealed class SymbolAnalyzer
     private static string? TargetFramework(Compilation compilation) => compilation.Assembly.GetAttributes()
         .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "System.Runtime.Versioning.TargetFrameworkAttribute")?.ConstructorArguments.FirstOrDefault().Value as string;
     private static string ProjectId(CompilationUnit unit) => unit.File + "|" + unit.Name;
-    private static string Key(ISymbol symbol) => symbol.ContainingAssembly?.Identity.ToString() + "|" + symbol.OriginalDefinition.GetDocumentationCommentId();
     private string Id(ISymbol symbol) => projectId + "::" + (symbol.GetDocumentationCommentId() ?? symbol.Kind + ":" + symbol.ToDisplayString());
-    private void Register(ISymbol symbol)
-    {
-        var key = Key(symbol);
-        if (!ids.TryGetValue(key, out var values)) ids[key] = values = [];
-        values.Add((projectId, Id(symbol)));
-    }
-    private string? Resolve(ISymbol? symbol)
-    {
-        if (symbol is null) return null;
-        if (symbol is IMethodSymbol { PartialDefinitionPart: { } definition }) symbol = definition;
-        if (!ids.TryGetValue(Key(symbol), out var values)) return null;
-        return values.FirstOrDefault(v => v.Project == projectId).Id ?? values.OrderBy(v => v.Project, StringComparer.Ordinal).First().Id;
-    }
-    private string Relative(string path) => string.IsNullOrEmpty(path) ? "<generated>" : (Path.IsPathRooted(path) ? Path.GetRelativePath(root, path) : path).Replace('\\', '/');
+    private void Register(ISymbol symbol) => index.Register(current.Compilation, symbol, Id(symbol));
+    private string? Resolve(ISymbol? symbol) => index.Resolve(current.Compilation, symbol);
+
     private static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns)
     {
         foreach (var child in ns.GetNamespaceMembers().OrderBy(n => n.Name, StringComparer.Ordinal))
@@ -125,28 +120,6 @@ public sealed class SymbolAnalyzer
         _ => false
     });
 
-    private bool Visible(ISymbol symbol)
-    {
-        if (visibility == Visibility.All) return true;
-        for (var container = symbol.ContainingType; container is not null; container = container.ContainingType)
-            if (!VisibleAccessibility(container.DeclaredAccessibility)) return false;
-        if (VisibleAccessibility(symbol.DeclaredAccessibility)) return true;
-        return ExplicitSymbols(symbol).Any(s => Visible(s.ContainingType));
-    }
-    private bool VisibleAccessibility(Accessibility accessibility) => visibility switch
-    {
-        Visibility.Public => accessibility == Accessibility.Public,
-        Visibility.Api => accessibility is Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal,
-        Visibility.NonPrivate => accessibility is not (Accessibility.Private or Accessibility.NotApplicable),
-        _ => true
-    };
-    private static IEnumerable<ISymbol> ExplicitSymbols(ISymbol symbol) => symbol switch
-    {
-        IMethodSymbol m => m.ExplicitInterfaceImplementations,
-        IPropertySymbol p => p.ExplicitInterfaceImplementations,
-        IEventSymbol e => e.ExplicitInterfaceImplementations,
-        _ => []
-    };
     private static string AccessibilityText(ISymbol symbol) => symbol is INamedTypeSymbol { IsFileLocal: true } ? "file" : symbol.DeclaredAccessibility switch
     {
         Accessibility.Public => "public", Accessibility.Private => "private", Accessibility.Internal => "internal",
@@ -185,7 +158,7 @@ public sealed class SymbolAnalyzer
     private static string Kind(INamedTypeSymbol type) => type.IsRecord
         ? type.TypeKind == TypeKind.Struct ? "Record structs" : "Records"
         : type.TypeKind switch { TypeKind.Class => "Classes", TypeKind.Struct => "Structs", TypeKind.Interface => "Interfaces", TypeKind.Enum => "Enums", TypeKind.Delegate => "Delegates", _ => "Types" };
-    private static string Category(ISymbol symbol) => ExplicitSymbols(symbol).Any() ? "Explicit Interface Implementations" : symbol switch
+    private static string Category(ISymbol symbol) => VisibilityPolicy.ExplicitSymbols(symbol).Any() ? "Explicit Interface Implementations" : symbol switch
     {
         IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor } => "Constructors",
         IMethodSymbol { MethodKind: MethodKind.UserDefinedOperator } => "Operators",
@@ -199,7 +172,7 @@ public sealed class SymbolAnalyzer
 
     private TypeDocument BuildType(INamedTypeSymbol type)
     {
-        var members = ApiMembers(type).Where(Visible).Select(BuildMember).OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
+        var members = ApiMembers(type).Where(policy.Visible).Select(BuildMember).OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
         var relationships = new List<Relationship>();
         if (type.BaseType is not null) relationships.Add(new("BaseType", TypeRef(type.BaseType)));
         relationships.AddRange(type.Interfaces.Select(t => new Relationship("Interface", TypeRef(t))));
@@ -312,7 +285,7 @@ public sealed class SymbolAnalyzer
             Declarations = Sources(symbol), Attributes = Attributes(symbol), Documentation = Documentation(symbol),
             GenericParameters = Generics(method?.TypeParameters ?? []), Relationships = relationships, IsImplicitlyDeclared = symbol.IsImplicitlyDeclared,
             ValueType = valueType is null ? null : TypeRef(valueType), Parameters = parameters.Select(Parameter).ToArray(),
-            ExplicitImplementations = ExplicitSymbols(symbol).Select(s => Resolve(s) ?? s.GetDocumentationCommentId() ?? s.ToDisplayString()).ToArray(),
+            ExplicitImplementations = VisibilityPolicy.ExplicitSymbols(symbol).Select(s => Resolve(s) ?? s.GetDocumentationCommentId() ?? s.ToDisplayString()).ToArray(),
             Accessors = property is null ? [] : Accessors(property),
             AccessorDetails = AccessorSymbols(symbol).Select(a => new AccessorDocument(a.MethodKind.ToString(), AccessibilityText(a), Attributes(a), Modifiers(a)) { Parameters = a.Parameters.Select(Parameter).ToArray() }).ToArray(),
             ConstantValue = symbol is IFieldSymbol { HasConstantValue: true } field ? AttributeReader.Constant(field.ConstantValue) : null,
@@ -455,7 +428,7 @@ public sealed class SymbolAnalyzer
             foreach (var member in ApiMembers(parent).OrderBy(m => m.MetadataName, StringComparer.Ordinal))
             {
                 if (member is IMethodSymbol { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor or MethodKind.Destructor }) continue;
-                if (!current.Compilation.IsSymbolAccessibleWithin(member, type) || member.DeclaredAccessibility == Accessibility.Private || !VisibleAccessibility(member.DeclaredAccessibility)) continue;
+                if (!current.Compilation.IsSymbolAccessibleWithin(member, type) || member.DeclaredAccessibility == Accessibility.Private || !policy.VisibleAccessibility(member.DeclaredAccessibility)) continue;
                 if (overridden.Contains(member.OriginalDefinition) || !signatures.Add(Signature(member))) continue;
                 result.Add(new(parent.ToDisplayString(TypeDisplay), Resolve(parent), member.ToDisplayString(Display), Resolve(member), Category(member)));
             }
