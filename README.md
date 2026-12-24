@@ -62,9 +62,20 @@ codedocs inspect MySolution.sln --project Catalog --namespace Catalog --type Cat
 codedocs inspect MySolution.sln --type Book --member Find
 ```
 
-`inspect` は型と宣言メンバのシグネチャ、XML の summary を標準出力へ書きます。`--types-only` ではメンバを省略します。集計と診断は標準エラー出力に送ります。ドキュメントの生成先やロックには触れません。解析は選択した入力全体に対して実行し、表示する型だけを絞ります。
+`inspect` は型と宣言メンバのシグネチャ、XML の summary を標準出力へ書きます。`--types-only` ではメンバを省略します。集計と診断は標準エラー出力に送ります。ドキュメントの生成先やロックには触れません。解析は選択した入力全体に対して実行し、表示する型やメンバだけを絞ります。
 
 `--project` はプロジェクト名または一覧に表示されたファイルパス、`--namespace` は名前空間、`--type` は型の表示名または名前空間付きの表示名を指定します。ジェネリック型は `--type 'Repository<T>'` のように指定します。`--member` は指定した名前の宣言メンバを全オーバーロード含めて表示します。`--types-only` と併用するとそのメンバを宣言した型だけを列挙します。大文字と小文字を区別して完全一致で照合し、すべての条件を満たす型を表示します。該当する型がない場合は終了コード 3 です。
+
+### 部分一致で検索して 1 件ずつ読む
+
+```sh
+codedocs inspect MySolution.sln --query find --limit 10 --json
+codedocs inspect MySolution.sln --query find --limit 10 --offset 10 --json
+```
+
+`--query` は型の名前空間付き表示名、メンバ名、シグネチャ、XML summary を大文字と小文字を区別せず部分一致で検索します。既存の完全一致条件と併用できます。型と各メンバをそれぞれ 1 件として数え、`--offset` 件をスキップしてから `--limit` 件まで返します。既定は先頭から全件です。メンバだけが一致した場合もテキストには所属型の見出しが付きます。
+
+`--json` は標準出力に `schemaVersion`、解析状態 `state`、ページ分割前の件数 `total`、`offset`、`results` を含む JSON を返します。各結果の `id` を `codedocs inspect MySolution.sln --id '<id>'` に渡すと、オーバーロードを区別してその宣言だけを取得できます。`typeId` は所属型、`references` は宣言と XML コメントから解決できた内部参照の ID です。フィルタに一致する候補がない場合は空の結果と終了コード 3 を返します。候補がありページ範囲だけが空の場合は成功です。
 
 `--visibility`、`--verbose`、`--on-incomplete` は両コマンドで使えます。不完全な解析では `overwrite` の場合のみ警告付きで表示し、終了コードは 2 です。
 

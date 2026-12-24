@@ -22,7 +22,7 @@ HTML owns page layout, navigation, escaping, assets, search-index serialization 
 
 Shared presentation code provides symbol-to-page ownership, stable type ordering, member grouping, XML section selection, plain-text summaries and safe reference resolution. Each renderer supplies its type paths to the shared symbol index. Signatures and visibility are decided during analysis, not reconstructed by presentation services. UTF-8/LF file writing is shared; destination locking, validation and replacement remain in the CLI transaction.
 
-`inspect` uses an independent `OutlineQuery` and writes the selected declarations and XML summaries to a TextWriter. Filters are applied after compilation. Diagnostics use stderr. Only `build` enters the output transaction. WorkspaceLoader receives the input path and visibility.
+`inspect` uses an independent `OutlineQuery` and writes the selected declarations and XML summaries to a TextWriter. After compilation, the selector scopes visible declarations by project, namespace, type and member. Text and ID predicates operate on individual symbols before pagination. Text streams directly and JSON retains only the requested page while counting all matches. Inspection IDs refer to the same symbols as the full snapshot. Diagnostics use stderr. Only `build` enters the output transaction. WorkspaceLoader receives the input path and visibility.
 
 ## Information preservation
 

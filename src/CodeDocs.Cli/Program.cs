@@ -58,8 +58,13 @@ public static class Program
         codedocs build [input.sln|input.csproj] [options]
 
         codedocs inspect [input.sln|input.csproj] [--types-only] [--project NAME] [--namespace NAME] [--type NAME] [--member NAME]
-        inspect writes declarations to stdout and diagnostics to stderr. Filters are exact, case-sensitive
-        and combined with AND. Use --visibility, --verbose and --on-incomplete with either command.
+                         [--query TEXT] [--id ID] [--limit N] [--offset N] [--json]
+        inspect writes declarations to stdout and diagnostics to stderr. Filters combine with AND.
+        --query matches a substring of a name, signature or XML summary, ignoring case.
+        Other filters are exact and case-sensitive. --id selects a symbol using its JSON id.
+        --offset skips N matches. --limit returns at most N matches (default: all).
+        --json writes a compact result page with IDs, internal references and total count.
+        Use --visibility, --verbose and --on-incomplete with either command.
 
         -o, --output <directory>         Output directory (default: docs/api)
         --format <html|markdown|json>    Repeat to select multiple formats

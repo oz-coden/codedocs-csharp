@@ -49,7 +49,10 @@ public static class Configuration
         var inspect = args[0] == "inspect";
         var showFiles = config.Source?.ShowDeclarationFiles ?? true;
         string? project = null, ns = null, type = null, member = null;
-        bool typesOnly = false;
+        string? query = null, id = null;
+        int? limit = null;
+        int offset = 0;
+        bool typesOnly = false, json = false;
         bool verbose = false, clean = false, explicitInput = false, explicitFormats = false;
         for (var i = 1; i < args.Length; i++)
         {
@@ -57,6 +60,19 @@ public static class Configuration
             {
                 if (++i >= args.Length || args[i].StartsWith('-')) throw new ArgumentExceptionWithUsage($"Missing value for {args[i - 1]}.");
                 return args[i];
+            }
+            string NonEmpty()
+            {
+                var flag = args[i];
+                var value = Value();
+                return !string.IsNullOrWhiteSpace(value) ? value : throw new ArgumentExceptionWithUsage($"Empty value for {flag}.");
+            }
+            int Number(int minimum)
+            {
+                var flag = args[i];
+                if (!int.TryParse(Value(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value) || value < minimum)
+                    throw new ArgumentExceptionWithUsage($"{flag} requires an integer >= {minimum}.");
+                return value;
             }
             if (inspect && args[i] is "-o" or "--output" or "--format" or "--single-file" or "--multi-file" or "--clean" or "--search" or "--no-search" or "--show-declaration-files" or "--hide-declaration-files")
                 throw new ArgumentExceptionWithUsage(args[i] + " is only supported for build.");
@@ -72,6 +88,11 @@ public static class Configuration
                 case "--namespace" when inspect: ns = Value(); break;
                 case "--type" when inspect: type = Value(); break;
                 case "--member" when inspect: member = Value(); break;
+                case "--query" when inspect: query = NonEmpty(); break;
+                case "--id" when inspect: id = NonEmpty(); break;
+                case "--limit" when inspect: limit = Number(1); break;
+                case "--offset" when inspect: offset = Number(0); break;
+                case "--json" when inspect: json = true; break;
                 case "--types-only" when inspect: typesOnly = true; break;
                 case "--multi-file": single = false; break;
                 case "--search": search = true; break;
@@ -108,7 +129,8 @@ public static class Configuration
             OnIncomplete = incomplete switch { "keep-existing" => IncompletePolicy.KeepExisting, "overwrite" => IncompletePolicy.Overwrite, "fail" => IncompletePolicy.Fail, _ => throw new ArgumentExceptionWithUsage("Invalid incomplete policy: " + incomplete) },
             Search = search, SingleFile = single, Clean = clean, Verbose = verbose,
             ShowDeclarationFiles = showFiles
-        }, inspect ? new(project, ns, type, member, typesOnly) : null);
+        }, inspect ? new(project, ns, type, member, typesOnly)
+        { Text = query, Id = id, Limit = limit, Offset = offset, Json = json } : null);
     }
     private static bool IsInput(string path) => Path.GetExtension(path).ToLowerInvariant() is ".sln" or ".csproj";
 }

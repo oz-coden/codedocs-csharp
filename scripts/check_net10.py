@@ -25,6 +25,7 @@ public sealed class Book
     public string Title { get; set => field = value.Trim(); } = "";
     public int Find(int index) => index;
     public string Find(string name) => name;
+    public Other Related => new();
     public string Alias => HiddenValue();
     public readonly string Field = HiddenValue();
     public const int Limit = 7;
@@ -69,12 +70,32 @@ public partial class Other
         listing = inspect("--types-only")
         assert "Book" in listing and "Other" in listing and "Title" not in listing
         detail = inspect("--namespace", "Catalog", "--project", "Catalog", "--type", "Catalog.Book")
-        assert "Title" in detail and "Display label" in detail and "Other" not in detail, detail
+        assert "Title" in detail and "Display label" in detail and "Catalog.Other" not in detail and "Changed" not in detail, detail
         assert "Limit" in detail and "7" in detail
         matches = inspect("--member", "Find")
         assert matches.count("Find(") == 2 and "Title" not in matches and "Other" not in matches, matches
         assert not inspect("--type", "Absent", expected=3)
         assert not inspect("-o", "docs", expected=3)
+        for flag, value in (("--limit", "0"), ("--offset", "-1"), ("--query", " "), ("--id", "")):
+            assert not inspect(flag, value, expected=3)
+        def page(*args, expected=0):
+            data = json.loads(inspect("--json", *args, expected=expected))
+            assert data["schemaVersion"] == 1 and data["state"] == "Success"
+            return data
+
+        first = page("--query", "fInD", "--limit", "1")
+        second = page("--query", "find", "--limit", "1", "--offset", "1")
+        assert first["total"] == second["total"] == 2 and second["offset"] == 1
+        a, = first["results"]
+        b, = second["results"]
+        assert a["id"] != b["id"] and a["typeId"] == b["typeId"]
+        assert page("--id", a["id"])["results"] == [a]
+        assert page("--query", "display LABEL", "--type", "Book")["results"][0]["name"] == "Title"
+        assert page("--query", "HiddenValue", expected=3)["total"] == 0
+        assert page("--offset", "9999")["results"] == []
+        related, = page("--member", "Related")["results"]
+        assert other["id"] in related["references"], related
+        assert page("--id", other["id"])["results"][0]["type"] == "Catalog.Other"
         assert before == snapshot()
         for hidden in ("HiddenOperation", "HiddenValue", "value.Trim"):
             assert hidden not in detail and all(hidden.encode() not in data for data in before.values()), hidden
