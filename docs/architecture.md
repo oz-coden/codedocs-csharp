@@ -56,7 +56,7 @@ The rename sequence is recoverable for ordinary I/O failures; it is not a filesy
 
 ## Extension points
 
-JSON serializes the semantic model directly and currently uses schema version implied by toolVersion. A future stable JSON schema or MCP adapter should sit above this model. Extension reverse indexes, generated-source filtering, source-repository URLs, and additional renderers can be added without coupling renderers to compiler symbols.
+JSON serializes the semantic model directly. toolVersion identifies the producing build, not a stable schema. The output directory marker has a separate markerVersion (1); legacy markers without this field remain readable. A future stable JSON schema or MCP adapter should sit above this model. Extension reverse indexes, generated-source filtering, source-repository URLs, and additional renderers can be added without coupling renderers to compiler symbols.
 
 ## Structured values and XML inheritance
 
@@ -69,3 +69,9 @@ XML reading is isolated from symbol extraction. Inheritdoc expands documented ov
 The executable test suite covers semantic extraction, independent renderer entry points, associated-field attribute targets, XML inheritance/preservation, escaping, link integrity and transaction failures. `--export-snapshots <directory>` exports three fixed compiler fixtures in HTML, JSON and both Markdown layouts. `scripts/compare_renderer_baseline.py <directory>` renders the same exported IR with the historical renderer and compares file sets and bytes; the baseline commit must be present in local Git history. This isolates renderer compatibility from analyzer or project-source changes. Intentional attribute and XML corrections have separate focused regression cases.
 
 CI runs this comparison and the complete test suite on Linux and Windows. The self-documentation workflow also installs the packaged CLI, documents the solution with all/public visibility, checks links and search coverage, and compares two independent generations byte for byte within each environment.
+
+## Resolution and build boundaries
+
+Each Analyze call creates a fresh session. SymbolIndex uses the assembly identity and documentation ID to locate candidates, then checks the owning compilation for project references. Ambiguous metadata references remain unlinked with CDREF001. VisibilityPolicy checks enclosing types and explicit interface contracts. File-local types are included only in all mode.
+
+SiteRenderer registers each format with its entry point. OutputTransaction validates the returned paths before committing the snapshot. Directory.Build.props defines the product version. The CLI, analysis metadata, marker and package derive it from the same build.

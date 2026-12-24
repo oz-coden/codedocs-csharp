@@ -1,4 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup><ProjectReference Include="../../src/CodeDocs.Cli/CodeDocs.Cli.csproj" /></ItemGroup>
+  <ItemGroup>
+    <!-- MSBuildLocator loads the runtime from the selected SDK. -->
+    <PackageReference Include="Microsoft.Build.Framework" Version="$(MSBuildFrameworkVersion)" ExcludeAssets="runtime" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

@@ -27,9 +27,10 @@ public static class WorkspaceLoader
             solution = await workspace.OpenSolutionAsync(options.Input, cancellationToken: cancellationToken);
         else
             solution = (await workspace.OpenProjectAsync(options.Input, cancellationToken: cancellationToken)).Solution;
-        if (diagnostics.Any(d => d.Severity == "Error"))
-            return new(Path.GetFileNameWithoutExtension(options.Input), Path.GetFileName(options.Input), "0.1.0",
-                AnalysisState.Fatal, [], [], [], diagnostics.OrderBy(d => d.Message, StringComparer.Ordinal).ToArray());
+        var snapshot = diagnostics.ToArray();
+        if (snapshot.Any(d => d.Severity == "Error"))
+            return new(Path.GetFileNameWithoutExtension(options.Input), Path.GetFileName(options.Input), ProductInfo.Version,
+                AnalysisState.Fatal, [], [], [], snapshot.OrderBy(d => d.Message, StringComparer.Ordinal).ToArray());
         var units = new List<CompilationUnit>();
         var root = Path.GetDirectoryName(options.Input)!;
         foreach (var project in solution.Projects.OrderBy(p => p.FilePath, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal))
@@ -45,7 +46,11 @@ public static class WorkspaceLoader
             units.Add(new(project.Name, file, compilation));
         }
         if (units.Count == 0) throw new InvalidOperationException("No C# projects could be loaded.");
-        return new SymbolAnalyzer(units, root, options.Visibility).Analyze(Path.GetFileName(options.Input), diagnostics.ToList());
+        snapshot = diagnostics.ToArray();
+        if (snapshot.Any(d => d.Severity == "Error"))
+            return new(Path.GetFileNameWithoutExtension(options.Input), Path.GetFileName(options.Input), ProductInfo.Version,
+                AnalysisState.Fatal, [], [], [], snapshot.OrderBy(d => d.Message, StringComparer.Ordinal).ToArray());
+        return new SymbolAnalyzer(units, root, options.Visibility).Analyze(Path.GetFileName(options.Input), snapshot);
     }
 }
 

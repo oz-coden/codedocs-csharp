@@ -5,7 +5,6 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>codedocs</ToolCommandName>
     <PackageId>CodeDocs.CSharp</PackageId>
-    <Version>0.1.0</Version>
     <Description>Deterministic C# API documentation from Roslyn and MSBuild.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
@@ -13,5 +12,9 @@
     <ProjectReference Include="../CodeDocs.Analysis/CodeDocs.Analysis.csproj" />
     <ProjectReference Include="../CodeDocs.Rendering/CodeDocs.Rendering.csproj" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- MSBuildLocator loads the runtime from the selected SDK. -->
+    <PackageReference Include="Microsoft.Build.Framework" Version="$(MSBuildFrameworkVersion)" ExcludeAssets="runtime" PrivateAssets="all" />
   </ItemGroup>
 </Project>

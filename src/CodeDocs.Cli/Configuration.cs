@@ -82,7 +82,7 @@ public static class Configuration
         input = Path.GetFullPath(input, currentDirectory);
         if (!File.Exists(input)) throw new ArgumentExceptionWithUsage("Input does not exist: " + input);
         if (string.IsNullOrWhiteSpace(output)) throw new ArgumentExceptionWithUsage("Output directory cannot be empty.");
-        if (formats.Count == 0 || formats.Any(f => f is not ("html" or "markdown" or "json")))
+        if (formats.Count == 0 || formats.Any(f => !CodeDocs.Rendering.SiteRenderer.Supports(f)))
             throw new ArgumentExceptionWithUsage("Formats must be html, markdown, or json.");
         if (single && !formats.Contains("markdown")) throw new ArgumentExceptionWithUsage("--single-file requires --format markdown.");
         return new()
