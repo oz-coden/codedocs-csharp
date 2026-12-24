@@ -29,6 +29,9 @@ def main():
                 path = legacy / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(subprocess.check_output(["git", "show", f"{BASELINE}:{name}"], cwd=REPOSITORY))
+        # Compile both renderers for the same runtime, preserving historical sources.
+        props = legacy / "Directory.Build.props"
+        props.write_text(props.read_text(encoding="utf-8").replace("net9.0", "net10.0"), encoding="utf-8")
         runner = root / "runner"
         runner.mkdir()
         project = legacy / "src/CodeDocs.Rendering/CodeDocs.Rendering.csproj"
@@ -36,7 +39,7 @@ def main():
         from xml.sax.saxutils import escape
         (runner / "Runner.csproj").write_text(
             '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType>'
-            '<TargetFramework>net9.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>'
+            '<TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>'
             '</PropertyGroup><ItemGroup><ProjectReference Include="' + escape(str(project), {'"': '&quot;'}) +
             '" /></ItemGroup></Project>', encoding="utf-8")
         (runner / "Program.cs").write_text('''

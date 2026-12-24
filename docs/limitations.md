@@ -1,6 +1,6 @@
 # Current limits
 
-- The executable targets .NET 9. The analyzed project may target other frameworks when its SDK, workloads, and reference assemblies are installed. Roslyn is pinned to 4.14, with C# 13 support; newer language features require an explicit dependency upgrade.
+- The executable targets .NET 10. The analyzed project may target other frameworks when its SDK, workloads, and reference assemblies are installed. Roslyn is pinned to 5.0, with C# 13 support; newer language features require an explicit dependency upgrade.
 - MSBuildWorkspace evaluates the installed SDK's selected configuration. Multi-target projects are represented as the workspace loads them; the CLI does not promise to enumerate and merge every framework/configuration combination. SDK-style C# projects are the primary tested input.
 - Dependencies must be restored before analysis. The tool does not install SDKs, workloads, or missing packages.
 - Generated files and source-generator output present in the compilation are included. Analyzers/source generators execute as part of workspace compilation. The tool is not a sandbox for untrusted projects.

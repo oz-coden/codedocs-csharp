@@ -258,7 +258,7 @@ internal sealed class Suite
     {
         var directory = Options("integration").Output; Directory.CreateDirectory(directory);
         var project = Path.Combine(directory, "Api.csproj"); var source = Path.Combine(directory, "Api.cs"); var destination = Path.Combine(directory, "output");
-        File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net9.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>");
+        File.WriteAllText(project, "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup></Project>");
         File.WriteAllText(source, "public class Api { public string? Value { get; init; } }"); await Dotnet(directory, "restore", project, "-m:1");
         var stdout = new StringWriter(); var stderr = new StringWriter();
         async Task<int> Run(params string[] extra) => await Cli.RunAsync(["build", project, "-o", destination, .. extra], directory, stdout, stderr);
