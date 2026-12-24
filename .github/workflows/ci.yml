@@ -32,3 +32,5 @@ jobs:
       - run: dotnet tool install --tool-path artifacts/tool CodeDocs.CSharp --version 0.1.0 --add-source ./artifacts/packages
       - shell: bash
         run: artifacts/tool/codedocs --version
+      - name: Verify installed tool on a standalone C# 14 project
+        run: python scripts/check_net10.py artifacts/tool/codedocs
