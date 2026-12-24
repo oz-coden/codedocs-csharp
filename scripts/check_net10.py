@@ -70,7 +70,7 @@ public partial class Other
         listing = inspect("--types-only")
         assert "Book" in listing and "Other" in listing and "Title" not in listing
         detail = inspect("--namespace", "Catalog", "--project", "Catalog", "--type", "Catalog.Book")
-        assert "Title" in detail and "Display label" in detail and "Other" not in detail, detail
+        assert "Title" in detail and "Display label" in detail and "Catalog.Other" not in detail and "Changed" not in detail, detail
         assert "Limit" in detail and "7" in detail
         matches = inspect("--member", "Find")
         assert matches.count("Find(") == 2 and "Title" not in matches and "Other" not in matches, matches
