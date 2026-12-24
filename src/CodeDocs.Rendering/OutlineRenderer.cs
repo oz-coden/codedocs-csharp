@@ -3,9 +3,9 @@ using static CodeDocs.Rendering.DocumentationContent;
 
 namespace CodeDocs.Rendering;
 
-public sealed record OutlineQuery(string? Project, string? Namespace, string? Type, bool TypesOnly)
+public sealed record OutlineQuery(string? Project, string? Namespace, string? Type, string? Member, bool TypesOnly)
 {
-    public bool HasFilter => Project != null || Namespace != null || Type != null;
+    public bool HasFilter => Project != null || Namespace != null || Type != null || Member != null;
 }
 
 public static class OutlineRenderer
@@ -23,12 +23,14 @@ public static class OutlineRenderer
             if (query.Project != null && query.Project != project.Name && query.Project != project.File) continue;
             if (query.Namespace != null && query.Namespace != type.Namespace) continue;
             if (query.Type != null && query.Type != type.Name && query.Type != name) continue;
+            if (query.Member != null && !type.Members.Any(m => m.Name == query.Member)) continue;
             if (count++ == 0 && document.State == AnalysisState.Partial) output.WriteLine("WARNING: incomplete compilation");
             output.WriteLine($"[{project.File} | {project.Name}] {name}");
             Print(type);
             if (!query.TypesOnly)
                 foreach (var group in Presentation.MemberGroups(type))
-                    foreach (var member in group.Members) Print(member);
+                    foreach (var member in group.Members)
+                        if (query.Member == null || query.Member == member.Name) Print(member);
         }
         return count;
 

@@ -59,11 +59,12 @@ dotnet run --project src/CodeDocs.Cli -- build samples/Example/Example.csproj -o
 ```sh
 codedocs inspect MySolution.sln --types-only
 codedocs inspect MySolution.sln --project Catalog --namespace Catalog --type Catalog.Book
+codedocs inspect MySolution.sln --type Book --member Find
 ```
 
 `inspect` は型と宣言メンバのシグネチャ、XML の summary を標準出力へ書きます。`--types-only` ではメンバを省略します。集計と診断は標準エラー出力に送ります。ドキュメントの生成先やロックには触れません。解析は選択した入力全体に対して実行し、表示する型だけを絞ります。
 
-`--project` はプロジェクト名または一覧に表示されたファイルパス、`--namespace` は名前空間、`--type` は型の表示名または名前空間付きの表示名を指定します。ジェネリック型は `--type 'Repository<T>'` のように指定します。大文字と小文字を区別して完全一致で照合し、すべての条件を満たす型を表示します。該当する型がない場合は終了コード 3 です。
+`--project` はプロジェクト名または一覧に表示されたファイルパス、`--namespace` は名前空間、`--type` は型の表示名または名前空間付きの表示名を指定します。ジェネリック型は `--type 'Repository<T>'` のように指定します。`--member` は指定した名前の宣言メンバを全オーバーロード含めて表示します。`--types-only` と併用するとそのメンバを宣言した型だけを列挙します。大文字と小文字を区別して完全一致で照合し、すべての条件を満たす型を表示します。該当する型がない場合は終了コード 3 です。
 
 `--visibility`、`--verbose`、`--on-incomplete` は両コマンドで使えます。不完全な解析では `overwrite` の場合のみ警告付きで表示し、終了コードは 2 です。
 

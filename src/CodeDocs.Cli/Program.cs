@@ -34,7 +34,7 @@ public static class Program
             {
                 var count = CodeDocs.Rendering.OutlineRenderer.Write(document, query, output, cancellationToken);
                 if (count == 0 && query.HasFilter)
-                    throw new ArgumentExceptionWithUsage("No matching visible type.");
+                    throw new ArgumentExceptionWithUsage("No matching visible API.");
                 return document.State == AnalysisState.Success ? 0 : 2;
             }
             using var transaction = new OutputTransaction(options);
@@ -57,7 +57,7 @@ public static class Program
 
         codedocs build [input.sln|input.csproj] [options]
 
-        codedocs inspect [input.sln|input.csproj] [--types-only] [--project NAME] [--namespace NAME] [--type NAME]
+        codedocs inspect [input.sln|input.csproj] [--types-only] [--project NAME] [--namespace NAME] [--type NAME] [--member NAME]
         inspect writes declarations to stdout and diagnostics to stderr. Filters are exact, case-sensitive
         and combined with AND. Use --visibility, --verbose and --on-incomplete with either command.
 

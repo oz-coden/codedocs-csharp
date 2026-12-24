@@ -23,13 +23,24 @@ public sealed class Book
 {
     /// <summary>Display label for the catalog.</summary>
     public string Title { get; set => field = value.Trim(); } = "";
+    public int Find(int index) => index;
+    public string Find(string name) => name;
     public string Alias => HiddenValue();
     public readonly string Field = HiddenValue();
     public const int Limit = 7;
     private static string HiddenValue() => "implementation";
     private void HiddenOperation() { }
 }
-public class Other { }
+public partial class Other
+{
+    public partial int Count { get; }
+    public partial event System.Action Changed;
+}
+public partial class Other
+{
+    public partial int Count => 42;
+    public partial event System.Action Changed { add { } remove { } }
+}
 """, encoding="utf-8")
         subprocess.run(["dotnet", "build", str(project), "-c", "Release"], check=True)
         subprocess.run([str(tool), "build", str(project), "--format", "markdown",
@@ -48,12 +59,20 @@ public class Other { }
             return {p: p.read_bytes() for p in (root / "docs").rglob("*") if p.is_file()}
 
         before = snapshot()
-        assert json.loads((root / "docs/json/api.json").read_bytes())["schemaVersion"] == 1
+        export = json.loads((root / "docs/json/api.json").read_bytes())
+        assert export["schemaVersion"] == 1
+        other = next(t for t in export["types"] if t["name"] == "Other")
+        for name in ("Count", "Changed"):
+            member, = [m for m in other["members"] if m["name"] == name]
+            assert len(member["declarations"]) == 2, member
+            assert all(set(s) == {"file", "line", "generated"} for s in member["declarations"])
         listing = inspect("--types-only")
         assert "Book" in listing and "Other" in listing and "Title" not in listing
         detail = inspect("--namespace", "Catalog", "--project", "Catalog", "--type", "Catalog.Book")
         assert "Title" in detail and "Display label" in detail and "Other" not in detail, detail
         assert "Limit" in detail and "7" in detail
+        matches = inspect("--member", "Find")
+        assert matches.count("Find(") == 2 and "Title" not in matches and "Other" not in matches, matches
         assert not inspect("--type", "Absent", expected=3)
         assert not inspect("-o", "docs", expected=3)
         assert before == snapshot()

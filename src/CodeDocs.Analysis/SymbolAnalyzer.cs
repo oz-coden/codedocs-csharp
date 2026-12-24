@@ -116,8 +116,8 @@ internal sealed class AnalysisSession
         INamedTypeSymbol => false,
         IMethodSymbol method => method.PartialDefinitionPart is null && method.MethodKind is MethodKind.Ordinary or MethodKind.Constructor or MethodKind.StaticConstructor or MethodKind.Destructor or MethodKind.UserDefinedOperator or MethodKind.Conversion or MethodKind.ExplicitInterfaceImplementation,
         IFieldSymbol field => field.AssociatedSymbol is null && field.Name != "value__",
-        IPropertySymbol => true,
-        IEventSymbol => true,
+        IPropertySymbol property => property.PartialDefinitionPart is null,
+        IEventSymbol @event => @event.PartialDefinitionPart is null,
         _ => false
     });
 
@@ -317,8 +317,7 @@ internal sealed class AnalysisSession
     private IReadOnlyList<string> Modifiers(ISymbol symbol)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
-        var references = symbol.DeclaringSyntaxReferences.AsEnumerable();
-        if (symbol is IMethodSymbol { PartialImplementationPart: { } implementation }) references = references.Concat(implementation.DeclaringSyntaxReferences);
+        var references = DeclarationReferences(symbol);
         foreach (var syntax in references.Select(r => r.GetSyntax()))
         {
             var tokens = syntax switch
@@ -378,10 +377,22 @@ internal sealed class AnalysisSession
         foreach (var type in constant.Elements.SelectMany(ConstantTypes)) yield return type;
     }
 
+    private static IEnumerable<SyntaxReference> DeclarationReferences(ISymbol symbol)
+    {
+        ISymbol? implementation = symbol switch
+        {
+            IMethodSymbol method => method.PartialImplementationPart,
+            IPropertySymbol property => property.PartialImplementationPart,
+            IEventSymbol @event => @event.PartialImplementationPart,
+            _ => null
+        };
+        return implementation is null ? symbol.DeclaringSyntaxReferences
+            : symbol.DeclaringSyntaxReferences.Concat(implementation.DeclaringSyntaxReferences);
+    }
+
     private IReadOnlyList<SourceDeclaration> Sources(ISymbol symbol)
     {
-        var references = symbol.DeclaringSyntaxReferences.AsEnumerable();
-        if (symbol is IMethodSymbol { PartialImplementationPart: { } implementation }) references = references.Concat(implementation.DeclaringSyntaxReferences);
+        var references = DeclarationReferences(symbol);
         return references.Select(r =>
         {
             var node = r.GetSyntax();

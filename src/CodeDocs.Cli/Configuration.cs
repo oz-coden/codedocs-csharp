@@ -48,7 +48,7 @@ public static class Configuration
         var single = config.Markdown?.SingleFile ?? false;
         var inspect = args[0] == "inspect";
         var showFiles = config.Source?.ShowDeclarationFiles ?? true;
-        string? project = null, ns = null, type = null;
+        string? project = null, ns = null, type = null, member = null;
         bool typesOnly = false;
         bool verbose = false, clean = false, explicitInput = false, explicitFormats = false;
         for (var i = 1; i < args.Length; i++)
@@ -71,6 +71,7 @@ public static class Configuration
                 case "--project" when inspect: project = Value(); break;
                 case "--namespace" when inspect: ns = Value(); break;
                 case "--type" when inspect: type = Value(); break;
+                case "--member" when inspect: member = Value(); break;
                 case "--types-only" when inspect: typesOnly = true; break;
                 case "--multi-file": single = false; break;
                 case "--search": search = true; break;
@@ -107,7 +108,7 @@ public static class Configuration
             OnIncomplete = incomplete switch { "keep-existing" => IncompletePolicy.KeepExisting, "overwrite" => IncompletePolicy.Overwrite, "fail" => IncompletePolicy.Fail, _ => throw new ArgumentExceptionWithUsage("Invalid incomplete policy: " + incomplete) },
             Search = search, SingleFile = single, Clean = clean, Verbose = verbose,
             ShowDeclarationFiles = showFiles
-        }, inspect ? new(project, ns, type, typesOnly) : null);
+        }, inspect ? new(project, ns, type, member, typesOnly) : null);
     }
     private static bool IsInput(string path) => Path.GetExtension(path).ToLowerInvariant() is ".sln" or ".csproj";
 }
