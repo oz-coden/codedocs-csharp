@@ -126,7 +126,11 @@ public sealed record NamespaceDocument(string Name, IReadOnlyList<string> TypeId
 public sealed record ProjectDocument(string Id, string Name, string File, string AssemblyName,
     string? TargetFramework, string LanguageVersion, string NullableContext,
     IReadOnlyList<string> PreprocessorSymbols, IReadOnlyList<string> References,
-    IReadOnlyList<AttributeDocument> Attributes, IReadOnlyList<string> TypeIds);
+    IReadOnlyList<AttributeDocument> Attributes, IReadOnlyList<string> TypeIds)
+{
+    public IReadOnlyList<string> ReferencedProjectIds { get; init; } = [];
+    public string? AssemblyVersion { get; init; }
+}
 public sealed record SolutionDocument(string Name, string Input, string ToolVersion, AnalysisState State,
     IReadOnlyList<ProjectDocument> Projects, IReadOnlyList<NamespaceDocument> Namespaces,
     IReadOnlyList<TypeDocument> Types, IReadOnlyList<DiagnosticDocument> Diagnostics);

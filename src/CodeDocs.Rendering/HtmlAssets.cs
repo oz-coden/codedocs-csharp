@@ -1,14 +1,65 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using CodeDocs.Model;
+using static CodeDocs.Rendering.RenderOutput;
+using static CodeDocs.Rendering.DocumentationContent;
+
 namespace CodeDocs.Rendering;
 
 internal static class HtmlAssets
 {
-    internal const string Css = """
-        :root{color-scheme:light dark;--bg:#fff;--ink:#203047;--accent:#1559a7;--line:#d7e0eb;--soft:#f3f6fa;--muted:#53657c;font:16px/1.6 system-ui,sans-serif}
-        *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}a{color:var(--accent);text-underline-offset:3px}a:hover{text-decoration-thickness:2px}header{background:#19354e;color:white;padding:1rem 3vw;display:flex;align-items:center;gap:2rem;flex-wrap:wrap}header a{color:white}.brand{font-weight:750;text-decoration:none;font-size:1.2rem}nav{display:flex;gap:1.3rem}main{max-width:1200px;margin:2rem auto;padding:0 2rem}h1{font-size:2rem;overflow-wrap:anywhere}h2{margin-top:2.4rem;padding-bottom:.3rem;border-bottom:2px solid var(--line)}h3{margin-top:1.8rem}code{font:0.9em/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}pre{padding:1.2rem;background:var(--soft);border:1px solid var(--line);border-radius:6px;overflow:auto;white-space:pre-wrap;tab-size:4}pre a{text-decoration:none}pre a:hover{text-decoration:underline}table{border-collapse:collapse;width:100%;margin:1rem 0}th,td{padding:.8rem 1rem;text-align:left;vertical-align:top;border:1px solid var(--line);overflow-wrap:anywhere}thead{background:var(--soft)}tbody th{font-weight:500;width:55%}.muted{color:var(--muted)}article{padding:0 0 1.5rem;border-bottom:1px solid var(--line);scroll-margin-top:1rem}details{color:var(--muted);margin:1rem 0}summary{cursor:pointer}.warning{background:#fff1cb;color:#553900;border-left:5px solid #d79900;padding:1rem;margin-bottom:1rem}.search{background:var(--soft);padding:1rem 3vw}.search label{font-weight:650;margin-right:1rem}input{font:inherit;padding:.5rem .8rem;border:1px solid var(--line);border-radius:4px;width:min(100%,600px);background:var(--bg);color:var(--ink)}#search-results{list-style:none;padding:0;margin:0;max-height:25rem;overflow:auto}#search-results li{padding:.6rem 0;border-bottom:1px solid var(--line)}#search-results small{display:block;color:var(--muted)}footer{padding:2rem;text-align:center;color:var(--muted);font-size:.85rem}
-        @media(prefers-color-scheme:dark){:root{--bg:#17212c;--ink:#e1e9f1;--accent:#8fc6ff;--line:#384b60;--soft:#1e2c3b;--muted:#a8b9cb}}
-        @media(max-width:640px){main{padding:0 1rem}header{padding:1rem}nav{gap:1rem;font-size:.9rem}th,td{padding:.5rem}.search label{display:block}h1{font-size:1.5rem}}
-        """;
-    internal const string SearchScript = """
-        (()=>{'use strict';const root=document.currentScript.dataset.root;const input=document.getElementById('search');const results=document.getElementById('search-results');const status=document.getElementById('search-status');const entries=window.CODEDOCS_SEARCH||[];input.addEventListener('input',()=>{const terms=input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);results.replaceChildren();if(!terms.length){status.textContent='';return;}const found=entries.filter(e=>terms.every(t=>(e.name+' '+e.scope+' '+e.summary).toLowerCase().includes(t)));status.textContent=found.length+' results'+(found.length>100?' (showing first 100)':'');for(const e of found.slice(0,100)){const li=document.createElement('li');const a=document.createElement('a');a.href=root+e.url;a.textContent=e.name;const small=document.createElement('small');small.textContent=e.scope+(e.summary?' — '+e.summary:'');li.append(a,small);results.append(li);}});})();
-        """;
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+    private static string Resource(string name)
+    {
+        using var stream = typeof(HtmlAssets).Assembly.GetManifestResourceStream("Web." + name)
+            ?? throw new InvalidOperationException("Missing embedded asset " + name);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+    public static void WriteAll(ApiCatalog api, BuildOptions options, string directory)
+    {
+        void Asset(string file, string contents) => Write(directory, "assets/" + file, contents);
+        Asset("site.css", Resource("site.css"));
+        Asset("site.js", Resource("site.js"));
+        Asset("explorer.js", "window.CodeDocsTree=" + JsonSerializer.Serialize(api.Doc.Projects.Select(p => new
+        {
+            name = p.Name, path = p.File, url = HtmlPaths.Project(p),
+            groups = api.ByProject[p.Id].GroupBy(t => t.Namespace).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new
+            {
+                name = NamespaceName(g.Key), url = HtmlPaths.Namespace(g.Key) + "#p-" + StableId.Anchor(p.Id),
+                items = Presentation.OrderTypes(g).Select(t => new { name = t.Name, url = api.Links[t.Id] })
+            })
+        }), Options) + ";");
+
+        if (options.Html.Preview)
+        {
+            Asset("preview.js", Resource("preview.js"));
+            var byType = api.Doc.Types.ToDictionary(t => t.Id, t => new
+            {
+                members = t.Members.Count,
+                uses = options.Html.Pages.Contains("uses") ? api.Uses[t.Id].Select(u => u.Symbol.Id).Distinct().Count() : 0
+            });
+            var cards = api.Symbols.Select(x =>
+            {
+                var entry = api.Entries[x.Symbol.Id];
+                return new
+                {
+                    id = x.Symbol.Anchor, entry.Signature, entry.Summary, entry.Kind, entry.Scope, entry.Url,
+                    counts = byType.GetValueOrDefault(x.Symbol.Id)
+                };
+            });
+            Asset("previews.js", "window.CodeDocsCards=" + JsonSerializer.Serialize(cards, Options) + ";");
+        }
+        if (!options.Search) return;
+        var projects = api.Doc.Projects.Select(p => new SearchEntry(p.Name, p.File, "", HtmlPaths.Project(p),"Project", p.Name, ""));
+        var namespaces = api.Doc.Namespaces.Select(n => new SearchEntry(NamespaceName(n.Name), "", "",
+            HtmlPaths.Namespace(n.Name), "Namespace", "", n.Name));
+        var json = JsonSerializer.Serialize(projects.Concat(namespaces).Concat(api.Entries.Values), Options);
+        Write(directory, "search-index.json", json);
+        Asset("search-index.js", "window.CODEDOCS_SEARCH=" + json + ";");
+        Asset("search.js", Resource("query.js") + "\n" + Resource("search.js"));
+    }
 }

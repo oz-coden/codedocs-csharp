@@ -61,7 +61,7 @@ def validate(root):
         for member in t["members"]:
             assert member["anchor"] in pages[path].ids, f"Missing member detail {member['id']}"
     search = json.loads((root / "html/search-index.json").read_text(encoding="utf-8"))
-    expected_entries = len(model["namespaces"]) + len(symbols)
+    expected_entries = len(model["projects"]) + len(model["namespaces"]) + len(symbols)
     assert len(search) == expected_entries, "Search index missing symbols"
     for entry in search:
         parsed = urlsplit(entry["url"])
