@@ -1,13 +1,45 @@
-# Current limits
+# 制約とトラブルシューティング
 
-- The executable targets .NET 10. The analyzed project may target other frameworks when its SDK, workloads, and reference assemblies are installed. Roslyn is pinned to 5.0, with C# 13 regression coverage and dedicated tests for selected C# 14 declarations. See [support](support.md) for the scope of declaration rendering.
-- MSBuildWorkspace evaluates the installed SDK's selected configuration. Multi-target projects are represented as the workspace loads them; the CLI does not promise to enumerate and merge every framework/configuration combination. SDK-style C# projects are the primary tested input.
-- Dependencies must be restored before analysis. The tool does not install SDKs, workloads, or missing packages.
-- Generated files and source-generator output present in the compilation are included. Analyzers/source generators execute as part of workspace compilation. The tool is not a sandbox for untrusted projects.
-- Inheritdoc handles cref, overridden members, base types, and interface implementations. XPath uses .NET XPath 1.0 and must select nodes; common `/summary/node()` paths address the contents of the member, while explicit `/member/...` paths address the member root. Scalar results, invalid expressions, empty results, and cycles are preserved with warnings. Parameter and type-parameter names are remapped by ordinal when their counts match; plain prose is never rewritten. Documentation inheritance does not emulate every vendor-specific XML extension.
-- XML lists support bullets, numbering, and tables in HTML/Markdown. Unrecognized XML tags preserve textual contents but not arbitrary custom formatting; raw XML and structured nodes remain available in JSON. HTML markup supplied through documentation is escaped.
-- Inherited members are grouped by declaring type and category. Details link to internal documented members when available. External base-member names remain plain text. Constructor inheritance is excluded.
-- Displayed signatures are reconstructed from compiler symbols plus source modifier information. They retain API meaning, not original whitespace or aliases. Source locations and raw XML remain available in the semantic model. Assembly/module attributes are represented separately from type/member declarations where collected. Attributes on backing fields are associated with their property/event using the `field` target; backing-field implementation names are not exported as normal API members. Event field-target attribute display retains normalized source spelling, while bound types and values are stored separately.
-- Explicit interface implementations are included for visible interfaces even when their declared accessibility is private. This exposes the implementation through its interface contract.
-- Output paths must use a dedicated directory. The output transaction prevents ordinary partial updates but cannot guarantee uninterrupted reads or recovery from every power loss. The generator does not automatically publish or serve the output.
-- JSON retains display strings alongside structured type references, constants, constraints, XML nodes and inheritance provenance. Attribute enum values retain the declared enum type and numeric value rather than inferring a preferred enum-member spelling. Consumers should check schemaVersion before reading the JSON export. The inspect command filters output after the entire input has been analyzed. Offline queries use the saved JSON model or the compact HTML companion index. These record the selected visibility and build settings when known. Old JSON files may lack qualified names and selection metadata. The stdio MCP adapter serves a single snapshot with three read-only tools. No external renderer plugin protocol or source-repository link configuration is provided.
+[README](../README.md) · [解析の対応範囲](support.md) · [生成設定と終了コード](configuration.md#終了コード)
+
+## 起動・生成で困ったとき
+
+| 症状 | 確認すること |
+| --- | --- |
+| `codedocs` が見つからない | `dotnet tool list --global` でインストールを確認します。グローバルツールのディレクトリが PATH に含まれているかも確認してください。クローン直後は [インストール不要の実行例](../README.md) が使えます |
+| `No .sln, .slnx or .csproj found`、`Multiple inputs found` | 作業ディレクトリ直下だけが自動選択の対象です。入力ファイルを 1 つ明示します |
+| プロジェクトを読み込めない | 同じ作業ディレクトリで `dotnet --info`、対象への `dotnet restore` と `dotnet build` を確認します。ツールは SDK、ワークロード、パッケージを自動でインストールしません |
+| `Analysis: Partial` と出て前の文書が残る | `--verbose` で診断を確認します。既定ではコンパイルエラーがあると更新しません。部分出力が必要なら[別の生成先で試します](configuration.md#終了コード) |
+| 出力先の置換を拒否された | 新しい専用ディレクトリを `-o` に指定します。既存のファイルを残したい場合は `--clean` を使わないでください |
+| `No snapshot found` | [生成ルートか対応する索引](cli.md#どのファイルを渡せばよいか)を指定します。Markdown だけを生成した場合は JSON も生成してください |
+| `Unsupported snapshot index` | 保存済みの `api.json` を指定するか、現在の版で HTML を再生成します |
+| `Ambiguous declaration` | 同名の宣言が複数あります。`search --json` の結果から対象のシグネチャを確認し、`id` を `show` または `uses` に渡します |
+
+## 結果に含まれないもの
+
+- **別のビルド構成**　主な検証対象は SDK 形式の C# プロジェクトです。MSBuildWorkspace が読み込んだ構成を使います。すべての対象フレームワークや構成を一括で統合する機能はありません。`--framework` と `--configuration` で対象を指定できます。C# 以外のプロジェクトは `UNSUPPORTED_LANGUAGE` の警告とともにスキップされます。
+- **実装と実行時の動作**　宣言から戻り値や引数の型を確認できます。メソッド本体、呼び出し順、実行時間は記録しません。`async` は宣言の情報です。実行時に待ち時間が発生するかは判断できません。
+- **元の書式**　シグネチャはコンパイラのシンボルとソースの修飾子から組み立てます。空白や別名の表記が元のソースと異なる場合があります。列挙型を使った属性引数は型と数値を保持し、同じ値の列挙子から元の表記を推測しません。
+- **外部への自動リンク**　継承メンバは宣言元ごとにまとめます。コンストラクタは継承メンバに含めません。標準ライブラリや NuGet 由来で解析対象に含まれない型はテキストとして表示します。ソースリポジトリの行へのリンクや外部レンダラー用プラグイン機構はありません。
+
+## 説明や内部リンクが見つからないとき
+
+最初に[可視性](configuration.md#解析条件)と、参照先のプロジェクトが読み込まれているかを確認します。複数候補があり一意に決まらない場合、リンクを省略します。メタデータの参照では `CDREF001`、XML の `cref` では `CDREF002` が出ます。
+
+`<inheritdoc/>` の `path` には、XML ノードを選択する .NET XPath 1.0 の式を指定します。`/summary/node()` は要約の内容を選びます。`/member/summary/node()` のようにルートからも指定できます。本文に書いた引数名は自動で書き換えません。
+
+| 警告 | 確認すること |
+| --- | --- |
+| `XMLDOC` | XML の整形式、閉じタグ、特殊文字のエスケープ |
+| `INHERITDOC_UNRESOLVED` | 継承元や `cref` に対応する宣言とコメントがあるか |
+| `INHERITDOC_PATH` | 式が正しく、文字列や数値ではなくノードを返すか |
+| `INHERITDOC_EMPTY` | 指定した要素が継承元に存在するか |
+| `INHERITDOC_CYCLE` | 継承元をたどると同じ宣言に戻っていないか |
+
+解決できない `inheritdoc` は警告とともに保持します。独自 XML タグの表示形式は保証されません。元の XML と構造化した内容は [JSON 出力](json-contract.md)で確認できます。コメント中の HTML はエスケープされます。
+
+## 配布と自動化
+
+`build` はローカルの文書を生成します。公開や HTTP 配信は別途行います。閲覧用には公開してよい範囲で生成した HTML 一式を使い、診断用の全シンボル出力や JSON を混ぜないでください。生成先の置換は通常の入出力エラーからの復元を試みますが、常時アクセスや電源断からの復旧までは保証しません。
+
+`inspect` の絞り込みは入力全体の解析後に行います。同じ結果を何度も調べる場合は、[オフライン照会](cli.md)か [MCP](mcp.md) が使えます。古い JSON に完全修飾名や解析条件がない場合は、必要な情報が記録される版で再生成してください。
