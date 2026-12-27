@@ -7,9 +7,21 @@ import threading
 import time
 
 from selenium import webdriver
+from selenium.common.exceptions import SessionNotCreatedException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
+
+
+def start_safari():
+    # A cold launch on macOS can outlast SafariDriver's initial connection window.
+    try:
+        return webdriver.Safari()
+    except SessionNotCreatedException as error:
+        if "timed out while connecting to a Safari instance" not in str(error):
+            raise
+        print("Safari startup timed out. Retrying the initial connection once.", flush=True)
+        return webdriver.Safari()
 
 
 def exercise(driver, base, with_reader):
@@ -57,7 +69,7 @@ if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         if sys.platform == "darwin":
-            browser = webdriver.Safari()
+            browser = start_safari()
         else:
             options = webdriver.FirefoxOptions()
             options.set_preference("accessibility.force_disabled", -1)
