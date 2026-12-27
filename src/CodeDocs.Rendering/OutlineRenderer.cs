@@ -10,6 +10,8 @@ public sealed record OutlineQuery(string? Project, string? Namespace, string? Ty
     public string? Id { get; init; }
     public int Offset { get; init; }
     public int? Limit { get; init; }
+    /// <summary>True selects compiler-synthesized declarations. False excludes them. Null includes both.</summary>
+    public bool? Implicit { get; init; }
     public bool Json { get; init; }
     public bool HasFilter => Project != null || Namespace != null || Type != null || Member != null || Text != null || Id != null;
 }
@@ -25,7 +27,8 @@ public static class OutlineRenderer
 
     private static IEnumerable<Hit> Ranked(SolutionDocument document, OutlineQuery query, CancellationToken token)
     {
-        var hits = Select(document, query, token).Where(h => query.Id == null || query.Id == h.Symbol.Id);
+        var hits = Select(document, query, token).Where(h => (query.Id == null || query.Id == h.Symbol.Id) &&
+            (query.Implicit == null || query.Implicit == h.Symbol.IsImplicitlyDeclared));
         if (query.Text is null) return hits;
         var matcher = new ApiQuery(query.Text);
         return hits.Select(h => (Hit: h, Score: matcher.Score(SearchEntry.Create(h.Project, h.Owner, h.Symbol))))
@@ -45,7 +48,7 @@ public static class OutlineRenderer
             if (query.Type != null && query.Type != type.Name && query.Type != name) continue;
             if (query.TypesOnly)
             {
-                if (query.Member == null || type.Members.Any(m => m.Name == query.Member))
+                if (query.Member == null || type.Members.Any(m => m.Name == query.Member || (m.Category == "Constructors" && type.Name == query.Member)))
                     yield return new(project, type, name, type);
                 continue;
             }
@@ -54,7 +57,7 @@ public static class OutlineRenderer
                 foreach (var member in group.Members)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (query.Member == null || query.Member == member.Name)
+                    if (query.Member == null || query.Member == member.Name || (member.Category == "Constructors" && type.Name == query.Member))
                         yield return new(project, type, name, member);
                 }
         }

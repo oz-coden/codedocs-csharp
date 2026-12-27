@@ -54,6 +54,7 @@ internal static class HtmlAssets
             Asset("previews.js", "window.CodeDocsCards=" + JsonSerializer.Serialize(cards, Options) + ";");
         }
         if (!options.Search) return;
+        if (options.Html.Snapshot && !options.Formats.Contains("json")) SnapshotStore.Save(directory, api.Doc);
         var projects = api.Doc.Projects.Select(p => new HtmlEntry(new(p.Name, p.File, "", "Project", p.Name, ""), HtmlPaths.Project(p)));
         var namespaces = api.Doc.Namespaces.Select(n => new HtmlEntry(new(NamespaceName(n.Name), "", "",
             "Namespace", "", n.Name), HtmlPaths.Namespace(n.Name)));

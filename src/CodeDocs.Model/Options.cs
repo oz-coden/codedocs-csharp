@@ -25,6 +25,8 @@ public record HtmlPreferences
     public string Theme { get; init; } = "system";
     public string Density { get; init; } = "standard";
     public bool Wrap { get; init; } = true;
+    /// <summary>Write a local CLI index for searchable HTML when no separate JSON export is requested.</summary>
+    public bool Snapshot { get; init; } = true;
     public bool Preview { get; init; } = true;
     public int SidebarWidth { get; init; } = 260;
     public string[] Pages { get; init; } = ["tree", "index", "obsolete", "constants", "extensions", "attributes", "uses", "help"];

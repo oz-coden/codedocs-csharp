@@ -114,9 +114,9 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
             ? E(System.Text.Json.JsonSerializer.Serialize(member.Declarations.Select(s => s.File))) : "[]";
         return $"""
             <tr data-category="{E(SymbolKinds.Category(member))}" data-target="{member.Anchor}" data-access="{E(member.Accessibility)}"
-              data-flags="{E(string.Join(" ", member.Modifiers))}" data-obsolete="{entry.Obsolete}" data-files="{files}">
+              data-flags="{E(string.Join(" ", member.Modifiers))}" data-obsolete="{entry.Obsolete}" data-implicit="{entry.Implicit}" data-generated="{entry.Generated}" data-files="{files}">
               <td><code>{Parts(parts.Take(Math.Max(0, pivot)))}</code></td>
-              <th scope="row"><code>{name}</code>{(entry.Obsolete ? " <mark>Obsolete</mark>" : "")}</th>
+              <th scope="row"><code>{name}</code>{(entry.Implicit == true ? " <small>Implicit</small>" : "")}{(entry.Obsolete == true ? " <mark>Obsolete</mark>" : "")}</th>
               <td>{E(entry.Summary)}</td>
             </tr>
             """;

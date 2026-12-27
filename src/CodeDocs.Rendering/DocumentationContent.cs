@@ -14,7 +14,7 @@ internal static class DocumentationContent
         return Regex.Replace(string.Concat(Parse(comment)?.Element("summary")?.Nodes().Select(SummaryText) ?? []), @"\s+", " ").Trim();
     }
 
-    private static string SummaryText(XNode node)
+    internal static string SummaryText(XNode node)
     {
         if (node is XText text)
             return text.Value;

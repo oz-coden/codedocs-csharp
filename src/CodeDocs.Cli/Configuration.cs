@@ -82,6 +82,7 @@ public static class Configuration
         string? project = null, ns = null, type = null, member = null;
         string? query = null, id = null;
         int? limit = null;
+        bool? implicitMembers = null;
         int offset = 0;
         bool typesOnly = false, json = false;
         bool verbose = false, clean = false, explicitInput = false, explicitFormats = false;
@@ -121,6 +122,7 @@ public static class Configuration
                 case "--namespace" when inspect: ns = Value(); break;
                 case "--type" when inspect: type = Value(); break;
                 case "--member" when inspect: member = Value(); break;
+                case "--implicit" when inspect: implicitMembers = ParseImplicit(NonEmpty()); break;
                 case "--query" when inspect: query = NonEmpty(); break;
                 case "--id" when inspect: id = NonEmpty(); break;
                 case "--limit" when inspect: limit = Number(1); break;
@@ -169,7 +171,12 @@ public static class Configuration
             Html = html, Notes = inspect ? new() : ReadNotes(config.Documentation, currentDirectory, output, formats.Contains("html")),
             ShowDeclarationFiles = showFiles
         }, inspect ? new(project, ns, type, member, typesOnly)
-        { Text = query, Id = id, Limit = limit, Offset = offset, Json = json } : null);
+        { Text = query, Id = id, Implicit = implicitMembers, Limit = limit, Offset = offset, Json = json } : null);
     }
+    internal static bool? ParseImplicit(string value) => value switch
+    {
+        "include" => null, "exclude" => false, "only" => true,
+        _ => throw new ArgumentExceptionWithUsage("Use --implicit include, exclude or only.")
+    };
     private static bool IsInput(string path) => Path.GetExtension(path).ToLowerInvariant() is ".sln" or ".csproj";
 }
