@@ -33,8 +33,11 @@ def check(root, cases):
         page.locator("h1 .copy-md").click()
         copied = page.evaluate("window.lastCopy")
         assert copied.startswith("```csharp") and copied.count("Find(") == 2 and "Title" not in copied, copied
+        context = '// Range [left, right) & "bounds".'
+        assert copied.count(context) == 1 and copied.index(context) < copied.index("class Book"), copied
         page.locator("article:visible .copy-md").first.click()
-        assert page.evaluate("window.lastCopy").count("Find(") == 1
+        single = page.evaluate("window.lastCopy")
+        assert single.count("Find(") == 1 and single.count(context) == 1 and "Title" not in single, single
         origin = page.locator(".facets select[aria-label=Origin]")
         page.locator("#criteria summary").click()
         origin.select_option("True")
@@ -68,6 +71,8 @@ def check(root, cases):
         page.locator('#scope [aria-label="param"]').select_option("string")
         expect(page.locator("#matches")).to_contain_text("Echo")
         expect(page.locator("#result-count")).to_contain_text("2 results")
+        page.locator('#scope [aria-label="documented"]').select_option("true")
+        expect(page.locator("#result-count")).to_contain_text("0 results")
         for q, names in cases:
             page.goto((root / "search.html").as_uri() + "?" + urlencode({"q": q}))
             expect(page.locator("#result-count")).to_contain_text(f"{len(names)} results")

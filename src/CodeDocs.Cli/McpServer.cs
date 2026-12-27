@@ -90,8 +90,8 @@ internal static class McpServer
                 return method switch
                 {
                     "tools/list" => Ok(new { tools = new[] {
-                        Tool("search","Search names and signatures. Try kind:method param:int. Get exact ids for show and uses.","query"),
-                        Tool("show","Read a declaration, documentation and a page of members by exact symbol id.","id"),
+                        Tool("search","Search names and signatures. Try kind:method param:int or documented:false for missing XML summaries. Get exact ids for show and uses.","query"),
+                        Tool("show","Read a declaration by exact id. Members include the declaring type and its summary. Types include a page of members.","id"),
                         Tool("uses","Find declarations referencing this id. Method bodies are not inspected.","id")
                     }}),
                     "tools/call" => Ok(Call(api,request.GetProperty("params"))),

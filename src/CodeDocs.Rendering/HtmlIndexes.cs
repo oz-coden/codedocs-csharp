@@ -136,8 +136,9 @@ internal sealed class HtmlIndexes(ApiCatalog api, BuildOptions options)
         <p>Use whitespace or AND for intersection, OR for alternatives, NOT for exclusion and parentheses for grouping.
         Quote phrases. Try <code>kind:method (returns:User OR returns:Account) NOT obsolete:true</code>,
         <code>Find(int)</code> or <code>name:/^Find(Async)?$/i</code>.</p>
-        <p>Fields: name, kind, project, namespace, scope, summary, signature, param, returns, static, async, obsolete, implicit, generated,
-        extends, implements, attribute. Use true/false for flags. Regex supports literals, anchors, character classes, grouping,
+        <p>Fields: name, kind, project, namespace, scope, summary, signature, param, returns, static, async, obsolete, implicit, generated, documented,
+        extends, implements, attribute. Use true/false for flags. Try <code>documented:false implicit:false</code> for explicit
+        declarations without an XML summary. Regex supports literals, anchors, character classes, grouping,
         alternatives and quantifiers. Lookarounds and backreferences are unavailable.</p>
         """;
 }

@@ -9,6 +9,9 @@ namespace CodeDocs.Analysis;
 /// <summary>Loads trusted C# projects and solutions using the installed SDK and restored dependencies.</summary>
 public static class WorkspaceLoader
 {
+    /// <summary>Recognizes classic and XML solution file names, independent of filesystem case sensitivity.</summary>
+    public static bool IsSolution(string path) => Path.GetExtension(path).ToLowerInvariant() is ".sln" or ".slnx";
+
     /// <summary>Evaluates a project or solution, including project references, and collects visible API declarations.</summary>
     /// <returns>Check State before publishing. Compilation errors produce Partial. Workspace failures can produce Fatal or throw.</returns>
     /// <remarks>Framework and configuration override MSBuild properties only when supplied. Project evaluation can run build logic.</remarks>
@@ -31,7 +34,7 @@ public static class WorkspaceLoader
         using var registration = workspace.RegisterWorkspaceFailedHandler(e =>
             diagnostics.Enqueue(new(e.Diagnostic.Kind == WorkspaceDiagnosticKind.Failure ? "Error" : "Warning", "MSBUILD", e.Diagnostic.Message)));
         Solution solution;
-        if (Path.GetExtension(input).Equals(".sln", StringComparison.OrdinalIgnoreCase))
+        if (IsSolution(input))
             solution = await workspace.OpenSolutionAsync(input, cancellationToken: cancellationToken);
         else
             solution = (await workspace.OpenProjectAsync(input, cancellationToken: cancellationToken)).Solution;

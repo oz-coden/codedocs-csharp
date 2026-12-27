@@ -147,7 +147,7 @@ internal sealed class ApiQuery
                 return Contains(e.Summary) ? 1 : 0;
             };
 
-        if (regex == null && t.Field is "static" or "async" or "obsolete" or "implicit" or "generated" && !bool.TryParse(q,out _))
+        if (regex == null && t.Field is "static" or "async" or "obsolete" or "implicit" or "generated" or "documented" && !bool.TryParse(q,out _))
             throw new QueryException("Expected true or false at " + t.Position);
         bool Flag(bool? value) => value.HasValue && Equal(value.Value ? "true" : "false");
         bool TypeMatches(string? value) => !string.IsNullOrEmpty(value) && Equal(value);
@@ -161,7 +161,7 @@ internal sealed class ApiQuery
             "extends" => e => TypeMatches(e.Extends) || TypeMatches(e.FullExtends),
             "implements" => e => e.Implements?.Any(TypeMatches) == true || e.FullImplements?.Any(TypeMatches) == true, "attribute" => e => e.Attribute?.Any(Contains) == true,
             "static" => e => Flag(e.Static), "async" => e => Flag(e.Async),
-            "obsolete" => e => Flag(e.Obsolete),
+            "obsolete" => e => Flag(e.Obsolete), "documented" => e => Flag(e.HasSummary),
             "implicit" => e => Flag(e.Implicit), "generated" => e => Flag(e.Generated),
             _ => throw new QueryException($"Unknown field at {t.Position}: {t.Field}")
         };

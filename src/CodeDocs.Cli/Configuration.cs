@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CodeDocs.Analysis;
 using CodeDocs.Model;
 
 namespace CodeDocs.Cli;
@@ -146,7 +147,7 @@ public static class Configuration
                 case "--verbose": verbose = true; break;
                 default:
                     if (args[i].StartsWith('-')) throw new ArgumentExceptionWithUsage("Unknown option: " + args[i]);
-                    if (explicitInput) throw new ArgumentExceptionWithUsage("Specify one .sln or .csproj input.");
+                    if (explicitInput) throw new ArgumentExceptionWithUsage("Specify one .sln, .slnx or .csproj input.");
                     input = args[i]; explicitInput = true; break;
             }
         }
@@ -154,10 +155,10 @@ public static class Configuration
         {
             var candidates = Directory.EnumerateFiles(currentDirectory).Where(f => IsInput(f)).Order(StringComparer.Ordinal).ToArray();
             if (candidates.Length != 1)
-                throw new ArgumentExceptionWithUsage(candidates.Length == 0 ? "No .sln or .csproj found in the current directory." : "Multiple inputs found; specify one explicitly:\n" + string.Join("\n", candidates.Select(Path.GetFileName)));
+                throw new ArgumentExceptionWithUsage(candidates.Length == 0 ? "No .sln, .slnx or .csproj found in the current directory." : "Multiple inputs found; specify one explicitly:\n" + string.Join("\n", candidates.Select(Path.GetFileName)));
             input = candidates[0];
         }
-        if (string.IsNullOrWhiteSpace(input) || !IsInput(input)) throw new ArgumentExceptionWithUsage("Input must be a .sln or .csproj file.");
+        if (string.IsNullOrWhiteSpace(input) || !IsInput(input)) throw new ArgumentExceptionWithUsage("Input must be a .sln, .slnx or .csproj file.");
         input = Path.GetFullPath(input, currentDirectory);
         if (!File.Exists(input)) throw new ArgumentExceptionWithUsage("Input does not exist: " + input);
         if (string.IsNullOrWhiteSpace(output)) throw new ArgumentExceptionWithUsage("Output directory cannot be empty.");
@@ -185,5 +186,6 @@ public static class Configuration
         "include" => null, "exclude" => false, "only" => true,
         _ => throw new ArgumentExceptionWithUsage("Use --implicit include, exclude or only.")
     };
-    private static bool IsInput(string path) => Path.GetExtension(path).ToLowerInvariant() is ".sln" or ".csproj";
+    private static bool IsInput(string path) =>
+        WorkspaceLoader.IsSolution(path) || Path.GetExtension(path).Equals(".csproj", StringComparison.OrdinalIgnoreCase);
 }

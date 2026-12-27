@@ -13,7 +13,7 @@ internal static class SnapshotCommands
         var positional = new List<string>();
         int offset = 0, limit = 20;
         bool? mode = command == "coverage" ? false : null;
-        bool json = false;
+        bool json = false, listMissing = false;
         for (int i = 1; i < args.Length; i++)
         {
             string Value() => ++i < args.Length ? args[i] : throw new QueryException("Missing option value.");
@@ -21,6 +21,7 @@ internal static class SnapshotCommands
                 ? n : throw new QueryException("Invalid page size or offset.");
             switch (args[i])
             {
+                case "--missing" when command == "coverage": listMissing = true; break;
                 case "--json" when command != "mcp": json = true; break;
                 case "--implicit" when command != "mcp": mode = Configuration.ParseImplicit(Value()); break;
                 case "--limit" when command is not ("mcp" or "coverage"): limit = Number(1); break;
@@ -48,7 +49,7 @@ internal static class SnapshotCommands
             "search" => index.Search(positional[1],offset,limit,mode),
             "show" => index.Show(positional[1],offset,limit,mode),
             "uses" => index.Uses(positional[1],offset,limit,mode),
-            "coverage" => index.Coverage(mode),
+            "coverage" => index.Coverage(mode,listMissing),
             "diff" => index.Diff(updated!,offset,limit,mode),
             _ => throw new QueryException("Unknown command.")
         };

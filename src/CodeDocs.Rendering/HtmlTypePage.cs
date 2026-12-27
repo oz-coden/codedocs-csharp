@@ -28,7 +28,7 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
             Linked(NamespaceName(type.Namespace), "../" + HtmlPaths.Namespace(type.Namespace) + "#p-" + StableId.Anchor(project.Id)));
         if (type.ContainingTypeId is { } owner && api.Types.TryGetValue(owner, out var parent))
             b.Append(" / " + Linked(parent.Name, Link(owner)));
-        b.Append($"</div><h1 id=\"{type.Anchor}\"><span class=\"tag\">{E(SymbolKinds.Key(type))}</span> {E(type.Name)}</h1>");
+        b.Append($"</div><h1 id=\"{type.Anchor}\" data-summary=\"{E(api.Entries[type.Id].Summary)}\"><span class=\"tag\">{E(SymbolKinds.Key(type))}</span> {E(type.Name)}</h1>");
         var bases = new Stack<string>();
         var visited = new HashSet<string> { type.Id };
         var current = type;

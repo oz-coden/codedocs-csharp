@@ -15,7 +15,7 @@ function compileQuery(input, allowRegex = false) {
     at = read.lastIndex;
   }
   const lower = s => s.toLowerCase();
-  const fields = ['name','kind','project','namespace','scope','summary','signature','returns','param','static','async','obsolete','implicit','generated','extends','implements','attribute'];
+  const fields = ['name','kind','project','namespace','scope','summary','signature','returns','param','static','async','obsolete','implicit','generated','documented','extends','implements','attribute'];
   function term({field,value,pos}) {
     if (field && !fields.includes(field)) throw Error('Unknown field at ' + pos + ': ' + field);
     let pattern = null;
@@ -28,9 +28,9 @@ function compileQuery(input, allowRegex = false) {
     }
     const q = lower(value.startsWith('"') ? value.slice(1,-1) : value);
     if (!q) throw Error('Empty term at ' + pos);
-    if (!pattern && ['static','async','obsolete','implicit','generated'].includes(field) && !['true','false'].includes(q))
+    if (!pattern && ['static','async','obsolete','implicit','generated','documented'].includes(field) && !['true','false'].includes(q))
       throw Error('Expected true or false at ' + pos);
-    const exact = ['kind','static','async','obsolete','returns','param','extends','implements'].includes(field);
+    const exact = ['kind','static','async','obsolete','documented','returns','param','extends','implements'].includes(field);
     const matches = text => pattern ? pattern.test(text) : exact ? lower(text) === q : lower(text).includes(q);
     const qualified = {param:'fullParam', returns:'fullReturns', extends:'fullExtends', implements:'fullImplements'}[field];
     return item => {

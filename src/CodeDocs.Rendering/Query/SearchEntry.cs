@@ -9,6 +9,8 @@ internal record SearchEntry(string Name, string Scope, string Summary, string Ki
     bool? Static = null, bool? Async = null, bool? Obsolete = null, bool? Implicit = null, bool? Generated = null,
     string? FullReturns = null, string[]? FullParam = null, string? FullExtends = null, string[]? FullImplements = null)
 {
+    internal bool HasSummary => !string.IsNullOrWhiteSpace(Summary);
+
     internal static string Qualified(TypeDocument type) =>
         type.Namespace.Length == 0 ? type.Name : type.Namespace + "." + type.Name;
 

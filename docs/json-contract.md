@@ -38,4 +38,8 @@
 | coverage | 全体の記載数と対象数 | 種別別の記載数と対象数 |
 | diff | 比較先の入力と解析条件 | added、removed、changed の種別と変更前後の宣言 |
 
+メンバの `show` では `detail.declaringType` が所属型の検索結果を持ち、型自身の照会では null になる。`inspect` の各メンバには `declaringTypeSummary`、型には同じキーで null を返す。宣言自身の `summary` は所属型の説明と区別する。
+
+`coverage --missing` は `detail.missing` に検索結果と同じ形式で未記載の宣言を列挙する。該当する宣言がない場合は空配列になる。オプションを省略した場合、このキーを出力しない。`total` は種別ごとの集計行数を表す。これらの追加フィールドは v1 の旧出力には含まれない。
+
 失敗時は CLI の終了コードと標準エラー、MCP のエラー応答を確認する。部分解析では終了コード 2 と有効な JSON を同時に返す場合がある。
