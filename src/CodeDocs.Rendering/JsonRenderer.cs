@@ -5,6 +5,12 @@ using CodeDocs.Model;
 
 namespace CodeDocs.Rendering;
 
+internal static class JsonVersions
+{
+    public const int Api = 1;
+    public const int Query = 1;
+}
+
 /// <summary>Serializes the semantic model without presentation-specific transformations.</summary>
 public static class JsonRenderer
 {
@@ -59,7 +65,7 @@ public static class JsonRenderer
     /// <summary>Returns a versioned JSON export of the visible API, diagnostics and analysis settings.</summary>
     public static string Serialize(SolutionDocument document) => JsonSerializer.Serialize(new
     {
-        SchemaVersion = 1, document.Name, document.Input, document.ToolVersion, document.State, document.Visibility, document.Framework, document.Configuration,
+        SchemaVersion = JsonVersions.Api, document.Name, document.Input, document.ToolVersion, document.State, document.Visibility, document.Framework, document.Configuration,
         document.Projects, document.Namespaces, document.Types, document.Diagnostics
     }, Options);
 

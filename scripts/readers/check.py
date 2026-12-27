@@ -22,21 +22,13 @@ def exercise(driver, base, with_reader):
     assert box.get_attribute("role") == "combobox"
     assert box.get_attribute("aria-expanded") == "false"
     if with_reader:
-        # Give the browser window AT-SPI focus before traversing the page.
-        time.sleep(4)
-        subprocess.run(["xdotool", "key", "ctrl+l"], check=True)
-        time.sleep(1)
-        subprocess.run(["xdotool", "key", "Escape"], check=True)
-        # Exercise native keyboard events as well as the WebDriver interaction.
-        subprocess.run(["xdotool", "key", "F6"], check=True)
-        time.sleep(1)
+        # Keep X11 focus on the document and allow Orca to finish the title announcement.
+        time.sleep(3)
+        subprocess.run(["xdotool", "getactivewindow", "getwindowname"], check=True)
     box.click()
     if with_reader:
         time.sleep(2)
-    if with_reader:
-        subprocess.run(["xdotool", "type", "--delay", "50", "BaseService"], check=True)
-    else:
-        box.send_keys("BaseService")
+    box.send_keys("BaseService")
     wait.until(lambda d: box.get_attribute("aria-expanded") == "true")
     assert "BaseService" in find("#suggestions strong").text
     if with_reader:

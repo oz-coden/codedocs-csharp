@@ -109,7 +109,7 @@ public static class OutlineRenderer
             cancellationToken.ThrowIfCancellationRequested();
             output.WriteLine(JsonSerializer.Serialize(new
             {
-                schemaVersion = 1, state = document.State.ToString(), total, offset = query.Offset,
+                schemaVersion = JsonVersions.Query, command = "inspect", state = document.State.ToString(), total, offset = query.Offset,
                 results = page.Select(h => new
                 {
                     id = h.Symbol.Id, name = SearchEntry.Create(h.Project, h.Owner, h.Symbol).Name, rawName = h.Symbol.Name, project = h.Project.File,

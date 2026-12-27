@@ -45,10 +45,12 @@ internal sealed record SavedIndex(int IndexVersion, string Input, string State, 
 
 internal static class SnapshotStore
 {
+    private static readonly string[] Collections = ["projects", "namespaces", "types", "diagnostics"];
+    private static readonly string[] Metadata = ["name", "input", "toolVersion"];
     internal const string Asset = "assets/lookup.json.br";
     internal static readonly JsonSerializerOptions Json = new()
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Converters = { new JsonStringEnumConverter() }
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase, Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
 
     internal static void Save(string directory, SolutionDocument document)
@@ -80,8 +82,11 @@ internal static class SnapshotStore
             using var value = JsonDocument.Parse(file);
             if (value.RootElement.ValueKind != JsonValueKind.Object ||
                 !value.RootElement.TryGetProperty("schemaVersion", out var version) ||
-                version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int code) || code != 1 ||
-                !value.RootElement.TryGetProperty("types", out _) || !value.RootElement.TryGetProperty("state", out _))
+                version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int code) || code != JsonVersions.Api ||
+                !value.RootElement.TryGetProperty("state", out var state) || state.ValueKind != JsonValueKind.String ||
+                state.GetString() is not ("Success" or "Partial") ||
+                !Collections.All(k => value.RootElement.TryGetProperty(k, out var entries) && entries.ValueKind == JsonValueKind.Array) ||
+                !Metadata.All(k => value.RootElement.TryGetProperty(k, out var field) && field.ValueKind == JsonValueKind.String))
                 throw new QueryException("Expected a CodeDocs api.json with schemaVersion 1.");
             var doc = value.Deserialize<SolutionDocument>(Json) ?? throw new QueryException("Empty snapshot.");
             return SavedIndex.Create(doc);

@@ -63,7 +63,7 @@ public sealed class ApiSnapshot
     };
     private static string Line(IndexItem item) => item.Search.Signature + (item.Search.Summary.Length > 0 ? " // " + item.Search.Summary : "")
         + "\n  " + item.Id;
-    private QueryPage Page<T>(IEnumerable<T> source, int offset, int limit, Func<T,object> project, Func<T,string> format,
+    private QueryPage Page<T>(string command, IEnumerable<T> source, int offset, int limit, Func<T,object> project, Func<T,string> format,
         object? detail = null, string? heading = null, bool partialComparison = false)
     {
         if (offset < 0 || limit < 1) throw new QueryException("Expected a nonnegative offset and positive limit.");
@@ -74,7 +74,7 @@ public sealed class ApiSnapshot
         var partial = Incomplete || partialComparison;
         var json = JsonSerializer.Serialize(new
         {
-            schemaVersion = 1, state = partial ? "Partial" : "Success", data.Input, data.Visibility, data.Framework,
+            schemaVersion = JsonVersions.Query, command, state = partial ? "Partial" : "Success", data.Input, data.Visibility, data.Framework,
             data.Configuration, data.Producer, total, offset, detail, results = page.Select(project)
         }, SnapshotStore.Json);
         var text = new StringBuilder();
@@ -92,7 +92,7 @@ public sealed class ApiSnapshot
         var items = data.Items.Where(i => Include(i,implicitMembers));
         if (match != null) items = items.Select(i => (Item:i, Score:match.Score(i.Search)))
             .Where(x => x.Score > 0).OrderByDescending(x => x.Score).Select(x => x.Item);
-        return Page(items,offset,limit,Brief,Line);
+        return Page("search",items,offset,limit,Brief,Line);
     }
 
     /// <summary>Read one exact ID or unambiguous qualified name, with documentation, outgoing references and a page of members.</summary>
@@ -110,7 +110,7 @@ public sealed class ApiSnapshot
             title.Append('\n').Append(note.Section).Append(' ').Append(note.Name).Append(": ").Append(note.Text);
         foreach (var attr in hit.Attributes) title.Append("\nAttribute: ").Append(attr);
         foreach (var reference in refs) title.Append("\n→ ").Append(reference);
-        return Page(byType[hit.Id].Where(i => Include(i,implicitMembers)), offset,limit,Brief,Line,detail,title.ToString());
+        return Page("show",byType[hit.Id].Where(i => Include(i,implicitMembers)), offset,limit,Brief,Line,detail,title.ToString());
     }
 
     /// <summary>Find distinct declarations that reference the target. Reasons cover signatures, type relationships and documentation.</summary>
@@ -120,7 +120,7 @@ public sealed class ApiSnapshot
         var items = incoming[target.Id].Where(x => Include(x.Source,implicitMembers))
             .GroupBy(x => x.Source.Id, StringComparer.Ordinal)
             .Select(g => (Item:g.First().Source, Reasons:g.Select(x => x.Kind).Distinct().Order(StringComparer.Ordinal).ToArray()));
-        return Page(items,offset,limit, x => new { symbol = Brief(x.Item), x.Reasons },
+        return Page("uses",items,offset,limit, x => new { symbol = Brief(x.Item), x.Reasons },
             x => "[" + string.Join(", ",x.Reasons) + "] " + Line(x.Item), Brief(target));
     }
 
@@ -131,7 +131,7 @@ public sealed class ApiSnapshot
         var groups = items.GroupBy(i => i.Search.Kind).OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => new { kind = g.Key, documented = g.Count(i => i.Search.Summary.Length > 0), count = g.Count() });
         var n = items.Count(i => i.Search.Summary.Length > 0);
-        return Page(groups,0,int.MaxValue,g => g,g => $"{g.kind} {g.documented}/{g.count}",
+        return Page("coverage",groups,0,int.MaxValue,g => g,g => $"{g.kind} {g.documented}/{g.count}",
             new { documented = n, count = items.Length }, $"XML summaries {n}/{items.Length}");
     }
 
@@ -145,7 +145,7 @@ public sealed class ApiSnapshot
             return (Id:id, Before:a, After:b, Change:a == null ? "added" : b == null ? "removed" :
                 a.Search.Signature != b.Search.Signature || !a.Attributes.SequenceEqual(b.Attributes) ? "changed" : "same");
         }).Where(x => x.Change != "same" && Include(x.After ?? x.Before!,implicitMembers));
-        return Page(changes,offset,limit, x => new { x.Id, x.Change, before = x.Before == null ? null : Brief(x.Before),
+        return Page("diff",changes,offset,limit, x => new { x.Id, x.Change, before = x.Before == null ? null : Brief(x.Before),
                 after = x.After == null ? null : Brief(x.After) },
             x => $"{x.Change} {x.Id}\n  {x.Before?.Search.Signature} → {x.After?.Search.Signature}",
             new { newer = newer.data.Input, newerVisibility = newer.data.Visibility, newerFramework = newer.data.Framework,

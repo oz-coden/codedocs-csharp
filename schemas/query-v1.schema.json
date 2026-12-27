@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/oz-coden/codedocs-csharp/main/schemas/query-v1.schema.json",
+  "title": "CodeDocs.CSharp CLI and MCP query v1",
+  "type": "object",
+  "required": ["schemaVersion", "command", "state", "total", "offset", "results"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "command": {"enum": ["inspect", "search", "show", "uses", "coverage", "diff"]},
+    "state": {"enum": ["Success", "Partial"]},
+    "total": {"type": "integer", "minimum": 0},
+    "offset": {"type": "integer", "minimum": 0},
+    "results": {"type": "array"}
+  },
+  "$defs": {
+    "symbol": {
+      "type": "object",
+      "required": [
+        "id", "typeId", "type", "project", "name", "rawName", "kind", "signature", "summary",
+        "isImplicitlyDeclared", "generated"
+      ],
+      "properties": {
+        "id": {"type": "string"},
+        "typeId": {"type": "string"},
+        "type": {"type": "string"},
+        "project": {"type": "string"},
+        "name": {"type": "string"},
+        "rawName": {"type": "string"},
+        "kind": {"type": "string"},
+        "signature": {"type": "string"},
+        "summary": {"type": "string"},
+        "isImplicitlyDeclared": {"type": "boolean"},
+        "generated": {"type": "boolean"}
+      }
+    },
+    "inspectSymbol": {
+      "type": "object",
+      "required": [
+        "id", "typeId", "type", "project", "name", "rawName", "kind", "signature", "summary",
+        "isImplicitlyDeclared", "generated", "references"
+      ],
+      "properties": {
+        "id": {"type": "string"},
+        "typeId": {"type": "string"},
+        "type": {"type": "string"},
+        "project": {"type": "string"},
+        "name": {"type": "string"},
+        "rawName": {"type": "string"},
+        "kind": {"type": "string"},
+        "signature": {"type": "string"},
+        "summary": {"type": "string"},
+        "isImplicitlyDeclared": {"type": "boolean"},
+        "generated": {"type": "boolean"},
+        "references": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "parameter": {
+      "type": "object",
+      "required": ["name", "type", "modifier", "defaultValue", "isOptional", "isParams"],
+      "properties": {
+        "name": {"type": "string"},
+        "type": {"type": "string"},
+        "modifier": {"type": "string"},
+        "defaultValue": {"type": ["string", "null"]},
+        "isOptional": {"type": "boolean"},
+        "isParams": {"type": "boolean"}
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": ["section", "name", "text"],
+      "properties": {"section": {"type": "string"}, "name": {"type": ["string", "null"]}, "text": {"type": "string"}}
+    },
+    "declaration": {
+      "type": "object",
+      "required": [
+        "symbol", "accessibility", "modifiers", "parameters", "returns", "fullReturns", "constraints",
+        "attributes", "documentation", "references"
+      ],
+      "properties": {
+        "symbol": {"$ref": "#/$defs/symbol"},
+        "accessibility": {"type": "string"},
+        "modifiers": {"type": "array", "items": {"type": "string"}},
+        "parameters": {"type": "array", "items": {"$ref": "#/$defs/parameter"}},
+        "returns": {"type": "string"},
+        "fullReturns": {"type": ["string", "null"]},
+        "constraints": {"type": "array", "items": {"type": "string"}},
+        "attributes": {"type": "array", "items": {"type": "string"}},
+        "documentation": {"type": "array", "items": {"$ref": "#/$defs/note"}},
+        "references": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "use": {
+      "type": "object",
+      "required": ["symbol", "reasons"],
+      "properties": {"symbol": {"$ref": "#/$defs/symbol"}, "reasons": {"type": "array", "items": {"type": "string"}}}
+    },
+    "count": {
+      "type": "object",
+      "required": ["kind", "documented", "count"],
+      "properties": {"kind": {"type": "string"}, "documented": {"type": "integer"}, "count": {"type": "integer"}}
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["documented", "count"],
+      "properties": {"documented": {"type": "integer"}, "count": {"type": "integer"}}
+    },
+    "comparison": {
+      "type": "object",
+      "required": ["newer", "newerVisibility", "newerFramework", "newerConfiguration"],
+      "properties": {
+        "newer": {"type": "string"},
+        "newerVisibility": {"enum": ["Public", "Api", "NonPrivate", "All", null]},
+        "newerFramework": {"type": ["string", "null"]},
+        "newerConfiguration": {"type": ["string", "null"]}
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": ["id", "change", "before", "after"],
+      "properties": {
+        "id": {"type": "string"},
+        "change": {"enum": ["added", "removed", "changed"]},
+        "before": {"anyOf": [{"$ref": "#/$defs/symbol"}, {"type": "null"}]},
+        "after": {"anyOf": [{"$ref": "#/$defs/symbol"}, {"type": "null"}]}
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["command", "results"],
+      "properties": {"command": {"const": "inspect"}, "results": {"type": "array", "items": {"$ref": "#/$defs/inspectSymbol"}}}
+    },
+    {
+      "type": "object",
+      "required": ["command", "results", "detail", "input", "visibility", "framework", "configuration", "producer"],
+      "properties": {
+        "command": {"const": "search"},
+        "results": {"type": "array", "items": {"$ref": "#/$defs/symbol"}},
+        "detail": {"type": "null"},
+        "input": {"type": "string"},
+        "visibility": {"enum": ["Public", "Api", "NonPrivate", "All", null]},
+        "framework": {"type": ["string", "null"]},
+        "configuration": {"type": ["string", "null"]},
+        "producer": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["command", "results", "detail", "input", "visibility", "framework", "configuration", "producer"],
+      "properties": {
+        "command": {"const": "show"},
+        "results": {"type": "array", "items": {"$ref": "#/$defs/symbol"}},
+        "detail": {"$ref": "#/$defs/declaration"},
+        "input": {"type": "string"},
+        "visibility": {"enum": ["Public", "Api", "NonPrivate", "All", null]},
+        "framework": {"type": ["string", "null"]},
+        "configuration": {"type": ["string", "null"]},
+        "producer": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["command", "results", "detail", "input", "visibility", "framework", "configuration", "producer"],
+      "properties": {
+        "command": {"const": "uses"},
+        "results": {"type": "array", "items": {"$ref": "#/$defs/use"}},
+        "detail": {"$ref": "#/$defs/symbol"},
+        "input": {"type": "string"},
+        "visibility": {"enum": ["Public", "Api", "NonPrivate", "All", null]},
+        "framework": {"type": ["string", "null"]},
+        "configuration": {"type": ["string", "null"]},
+        "producer": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["command", "results", "detail", "input", "visibility", "framework", "configuration", "producer"],
+      "properties": {
+        "command": {"const": "coverage"},
+        "results": {"type": "array", "items": {"$ref": "#/$defs/count"}},
+        "detail": {"$ref": "#/$defs/coverage"},
+        "input": {"type": "string"},
+        "visibility": {"enum": ["Public", "Api", "NonPrivate", "All", null]},
+        "framework": {"type": ["string", "null"]},
+        "configuration": {"type": ["string", "null"]},
+        "producer": {"type": "string"}
+      }
+    },
+    {
+      "type": "object",
+      "required": ["command", "results", "detail", "input", "visibility", "framework", "configuration", "producer"],
+      "properties": {
+        "command": {"const": "diff"},
+        "results": {"type": "array", "items": {"$ref": "#/$defs/change"}},
+        "detail": {"$ref": "#/$defs/comparison"},
+        "input": {"type": "string"},
+        "visibility": {"enum": ["Public", "Api", "NonPrivate", "All", null]},
+        "framework": {"type": ["string", "null"]},
+        "configuration": {"type": ["string", "null"]},
+        "producer": {"type": "string"}
+      }
+    }
+  ]
+}
