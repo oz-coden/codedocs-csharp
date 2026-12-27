@@ -19,6 +19,7 @@ def main():
 </Project>""", encoding="utf-8")
         (root / "Catalog.cs").write_text("""
 namespace Catalog;
+/// <summary>Range <c>[left, right)</c> &amp; "bounds".</summary>
 public sealed class Book
 {
     /// <summary>Display label for the catalog.</summary>
@@ -90,6 +91,7 @@ public partial class Other
         assert "Title" in detail and "Display label" in detail and "Catalog.Other" not in detail and "Changed" not in detail, detail
         assert "Limit" in detail and "7" in detail
         matches = inspect("--member", "Find")
+        assert matches.count('Range [left, right) & "bounds".') == 1, matches
         assert matches.count("Find(") == 2 and "Title" not in matches and "Other" not in matches, matches
         assert not inspect("--type", "Absent", expected=3)
         assert not inspect("-o", "docs", expected=3)
@@ -105,6 +107,7 @@ public partial class Other
         assert first["total"] == second["total"] == 2 and second["offset"] == 1
         a, = first["results"]
         b, = second["results"]
+        assert a["declaringTypeSummary"] == 'Range [left, right) & "bounds".' and a["summary"] == ""
         assert a["id"] != b["id"] and a["typeId"] == b["typeId"]
         assert page("--id", a["id"])["results"] == [a]
         assert page("--query", "display LABEL", "--type", "Book")["results"][0]["name"] == "Title"
@@ -117,7 +120,7 @@ public partial class Other
         for q, names in cases:
             result = page("--query", q)
             assert [r["name"] for r in result["results"]] == names, (q, result)
-        for invalid in ("unknown:field", "name:/[/", "name:/find/g", "(Find OR", "NOT"):
+        for invalid in ("unknown:field", "name:/[/", "name:/find/g", "documented:maybe", "(Find OR", "NOT"):
             assert not inspect("--query", invalid, expected=3)
         from check_snapshot_queries import check as check_queries
         check_queries(tool, root, cases)

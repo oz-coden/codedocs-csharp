@@ -6,6 +6,7 @@ internal sealed record HtmlEntry : SearchEntry
 {
     internal HtmlEntry(SearchEntry entry, string url) : base(entry) => Url = url;
     public string Url { get; }
+    public bool? Documented => Implicit.HasValue ? HasSummary : null;
 }
 
 internal sealed record Usage(string Kind, TypeDocument Owner, SymbolDocument Symbol);

@@ -48,10 +48,14 @@ def check(tool, root):
     assert not replies.is_valid({**cases, "command": "show"})
     assert not replies.is_valid({**cases, "results": [{"id": item["id"]}]})
     assert run("search", root, "name:__NoSuchDeclaration__")["total"] == 0
-    run("show", root, item["id"])
+    method = run("show", root, item["id"])
+    assert method["detail"]["declaringType"]["id"] == item["typeId"]
+    assert not replies.is_valid({**method, "detail": {**method["detail"], "declaringType": {}}})
     run("show", root, "CodeDocs.Model.SolutionDocument")
     run("uses", root, "CodeDocs.Model.SolutionDocument")
     run("coverage", root)
+    report = run("coverage", root, "--missing")
+    assert not replies.is_valid({**report, "detail": {**report["detail"], "missing": [{}]}})
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "changed.json"
         symbol["declaration"][0]["text"] += " "

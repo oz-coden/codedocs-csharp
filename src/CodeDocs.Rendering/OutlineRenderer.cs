@@ -96,7 +96,9 @@ public static class OutlineRenderer
                 if (owner != hit.Owner.Id)
                 {
                     owner = hit.Owner.Id;
-                    output.WriteLine($"[{hit.Project.File} | {hit.Project.Name}] {hit.QualifiedName}");
+                    var context = hit.Symbol is MemberDocument ? Summary(hit.Owner.Documentation) : "";
+                    output.WriteLine($"[{hit.Project.File} | {hit.Project.Name}] {hit.QualifiedName}" +
+                        (context.Length == 0 ? "" : " // " + context));
                 }
                 var indent = hit.Symbol is TypeDocument ? "  " : "    ";
                 var description = hit.Description;
@@ -107,6 +109,8 @@ public static class OutlineRenderer
         if (query.Json)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var summaries = page.Where(h => h.Symbol is MemberDocument).Select(h => h.Owner)
+                .DistinctBy(t => t.Id).ToDictionary(t => t.Id, t => Summary(t.Documentation), StringComparer.Ordinal);
             output.WriteLine(JsonSerializer.Serialize(new
             {
                 schemaVersion = JsonVersions.Query, command = "inspect", state = document.State.ToString(), total, offset = query.Offset,
@@ -114,6 +118,7 @@ public static class OutlineRenderer
                 {
                     id = h.Symbol.Id, name = SearchEntry.Create(h.Project, h.Owner, h.Symbol).Name, rawName = h.Symbol.Name, project = h.Project.File,
                     type = h.QualifiedName, typeId = h.Owner.Id,
+                    declaringTypeSummary = h.Symbol is MemberDocument ? summaries[h.Owner.Id] : null,
                     kind = SymbolKinds.Key(h.Symbol),
                     isImplicitlyDeclared = h.Symbol.IsImplicitlyDeclared, generated = h.Symbol.Declarations.Any(d => d.Generated),
                     signature = h.Signature, summary = h.Description,

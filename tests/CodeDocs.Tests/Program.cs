@@ -36,6 +36,7 @@ internal sealed class Suite
             ("Stable identity and internal references", () => Sync(Identities)), ("XML documentation and escaping", () => Sync(Documentation)),
             ("Deterministic renderers and link integrity", () => Sync(Renderers)), ("Snapshot transactions and path guards", () => Sync(Transactions)),
             ("Partial IDs and documentation inputs", () => Sync(InputIntegrity)),
+            ("Declaring type context and XML summary coverage", () => Sync(DeclarationContext)),
             ("CLI configuration and discovery", () => Sync(ConfigurationRules)),
             ("Associated field attribute targets", () => Sync(() => MaintenanceTests.Attributes((source, visibility) => Analyze(source, visibility), Check, scratch))),
             ("Independent format renderers", () => Sync(() => MaintenanceTests.Renderers(Example(), Check, scratch))),
@@ -417,10 +418,78 @@ internal sealed class Suite
         }
     }
 
+    private void DeclarationContext()
+    {
+        var doc = Analyze("""
+            namespace Algorithms;
+            /// <summary>Products over <c>[left, right)</c>. Requires an associative operation.</summary>
+            public class SegmentTree<T>
+            {
+                /// <remarks>See the range contract.</remarks>
+                public T Prod(int left, int right) => default!;
+            }
+            /// <summary>Unreachable vertices have distance <c>-1</c>.</summary>
+            public partial class Graph {}
+            public partial class Graph
+            {
+                /// <summary>Returns the distances.</summary>
+                public int[] Dijkstra(int source) => [];
+                /// <summary>   </summary>
+                public void Reset() {}
+            }
+            public class Undocumented { public int Value => 0; }
+            /// <summary>Base contract.</summary>
+            public abstract class Parent
+            {
+                /// <summary>Computes a value.</summary>
+                public abstract int Compute();
+            }
+            /// <inheritdoc/>
+            public class Child : Parent
+            {
+                /// <inheritdoc/>
+                public override int Compute() => 1;
+            }
+            """);
+        Check(doc.State == AnalysisState.Success, "Unexpected compilation failure");
+        var path = Options("contracts").Output;
+        JsonRenderer.Render(doc, path);
+        var snapshot = ApiSnapshot.Open(path);
+        var prod = doc.Types.Single(t => t.Name.StartsWith("SegmentTree", StringComparison.Ordinal)).Members.Single(m => m.Name == "Prod");
+        var product = snapshot.Show(prod.Id);
+        using var reply = JsonDocument.Parse(product.Json);
+        var detail = reply.RootElement.GetProperty("detail");
+        Check(detail.GetProperty("declaringType").GetProperty("summary").GetString()!.Contains("[left, right)") &&
+            detail.GetProperty("symbol").GetProperty("summary").GetString() == "" && product.Total == 0, product.Json);
+        var distances = snapshot.Show("Algorithms.Graph.Dijkstra").Text;
+        Check(distances.Contains("distance -1") && distances.Contains("Returns the distances.") && !distances.Contains("Reset"), distances);
+        var graph = snapshot.Show("Algorithms.Graph").Text;
+        Check(graph.Split("distance -1").Length == 2 && !graph.Contains("Declaring type"), graph);
+        Check(!snapshot.Show("Algorithms.Undocumented.Value").Text.Contains("//"), "Missing text must stay empty.");
+        var report = snapshot.Coverage(listMissing:true);
+        using var counts = JsonDocument.Parse(report.Json);
+        var missing = counts.RootElement.GetProperty("detail").GetProperty("missing").EnumerateArray().Select(i => i.GetProperty("name").GetString()).ToArray();
+        Check(missing.Length == 4 && missing.ToHashSet().SetEquals(["Prod", "Reset", "Undocumented", "Value"]), report.Text);
+        Check(report.Text.Contains(prod.Id) && snapshot.Search("documented:false",implicitMembers:false).Total == missing.Length, report.Text);
+        Check(snapshot.Search("documented:true name:Compute").Total == 2, "Inherited summaries must count.");
+        Check(snapshot.Search("documented:false implicit:true").Total > 0, "Implicit constructors must be selectable.");
+        var complete = Options("complete").Output;
+        JsonRenderer.Render(Analyze("/// <summary>Container</summary>\npublic static class Complete {}"), complete);
+        var full = ApiSnapshot.Open(complete).Coverage(listMissing:true);
+        using var none = JsonDocument.Parse(full.Json);
+        Check(none.RootElement.GetProperty("detail").GetProperty("missing").GetArrayLength() == 0, full.Text);
+    }
+
     private void ConfigurationRules()
     {
         var directory = Options("config").Output; Directory.CreateDirectory(directory); File.WriteAllText(Path.Combine(directory, "One.csproj"), "<Project/>");
         Check(Configuration.Parse(["build"], directory).Options.Input.EndsWith("One.csproj"), "Discovery failed.");
+        var modern = Path.Combine(directory, "One.SLNX");
+        File.WriteAllText(modern, "<Solution/>");
+        Invalid(["inspect"], directory);
+        Check(Configuration.Parse(["build", modern], directory).Options.Input == modern, "Explicit .slnx selection failed.");
+        File.Delete(Path.Combine(directory, "One.csproj"));
+        Check(Configuration.Parse(["inspect"], directory).Options.Input == modern, "XML solution discovery failed.");
         File.WriteAllText(Path.Combine(directory, "Two.sln"), ""); Invalid(["build"], directory); File.Delete(Path.Combine(directory, "Two.sln"));
         File.WriteAllText(Path.Combine(directory, "codedocs.json"), """{"formats":["json"],"visibility":"all","analysis":{"onIncomplete":"overwrite"},"html":{"search":false},"source":{"showDeclarationFiles":false}}""");
         var config = Configuration.Parse(["build", "--format", "markdown", "--visibility", "api", "--single-file"], directory).Options;
@@ -450,6 +519,12 @@ internal sealed class Suite
         Check(await Run("--on-incomplete", "overwrite", "--format", "markdown", "--single-file") == 2 && File.ReadAllText(Path.Combine(destination, "api.md")).Contains("**Warning:**"), "Partial Markdown failed.");
         File.WriteAllText(source, "public class Api {}"); await Dotnet(directory, "new", "sln", "-n", "Api", "--format", "sln"); await Dotnet(directory, "sln", "Api.sln", "add", "Api.csproj");
         Check(await Cli.RunAsync(["build", Path.Combine(directory, "Api.sln"), "-o", destination], directory, stdout, stderr) == 0, "Solution failed: " + stderr);
+        var modern = Path.Combine(directory, "Modern API.slnx");
+        File.WriteAllText(modern, """<Solution><Project Path="Api.csproj" /></Solution>""");
+        Check(await Cli.RunAsync(["build", modern, "-o", destination], directory, stdout, stderr) == 0, "XML solution failed: " + stderr);
+        var outline = new StringWriter();
+        Check(await Cli.RunAsync(["inspect", modern, "--type", "Api"], directory, outline, stderr) == 0 &&
+            outline.ToString().Contains("class Api"), "XML solution missing project: " + stderr);
         var final = File.ReadAllText(Path.Combine(destination, "index.html")); File.WriteAllText(project, "<Project><Broken></Project>");
         Check(await Run() == 1 && File.ReadAllText(Path.Combine(destination, "index.html")) == final, "Fatal load changed output.");
         Check(await Cli.RunAsync(["build", "--unknown"], directory, stdout, stderr) == 3, "Invalid exit code failed.");

@@ -1,6 +1,6 @@
 # CodeDocs.CSharp
 
-C# の `.sln` / `.csproj` を Roslyn・MSBuild で静的解析し、API ドキュメントを生成する CLI ツールです。HTML、複数ファイルの Markdown、単一ファイルの Markdown、JSON に対応します。
+C# の `.sln` / `.slnx` / `.csproj` を Roslyn・MSBuild で静的解析し、API ドキュメントを生成する CLI ツールです。HTML、複数ファイルの Markdown、単一ファイルの Markdown、JSON に対応します。
 
 > Document what the compiler can know, not what the tool can guess.
 
@@ -47,8 +47,8 @@ NuGet.org への公開は前提としていません。上記はローカルで�
 dotnet restore MyProject.csproj
 codedocs build MyProject.csproj -o docs/api
 
-# ソリューション全体の単一 Markdown
-codedocs build MySolution.sln --format markdown --single-file -o docs-md
+# XML ソリューション全体の単一 Markdown
+codedocs build MySolution.slnx --format markdown --single-file -o docs-md
 
 # 複数の形式を一度に生成
 codedocs build MySolution.sln --format html --format markdown --format json -o docs/api
@@ -64,7 +64,7 @@ dotnet restore samples/Example/Example.csproj
 dotnet run --project src/CodeDocs.Cli -- build samples/Example/Example.csproj -o artifacts/example
 ```
 
-入力を省略すると、カレントディレクトリ直下の `.sln` / `.csproj` を検索します。候補が 1 件のときだけ自動選択します。0 件または複数ならエラーになり、親ディレクトリは検索しません。
+入力を省略すると、カレントディレクトリ直下の `.sln` / `.slnx` / `.csproj` を検索します。候補が 1 件のときだけ自動選択します。0 件または複数ならエラーになり、親ディレクトリは検索しません。
 
 ## CLI で必要な API を読む
 
@@ -92,6 +92,7 @@ HTML の全体検索と `inspect --query` は同じ検索式を使えます。�
 | `kind:method param:int NOT static:true` | int 引数を持つインスタンスメソッド |
 | `name:/^Find(Async)?$/i (returns:User OR returns:Account)` | 名前を正規表現で指定し、戻り値の型で絞り込む |
 | `summary:"display label"` | XML summary に含まれるフレーズ |
+| `kind:method documented:false implicit:false` | 暗黙生成を除き、説明のないメソッドを検索 |
 
 空白と `AND` は両方の条件を満たすことを示します。演算子の優先順位は `NOT`、`AND`、`OR` の順です。検索式全体をシェルで引用してください。詳細は [検索の仕様](docs/html-reference.md#search) を参照してください。
 
@@ -110,19 +111,24 @@ codedocs build MySolution.sln --format html --format json -o docs/api
 codedocs search docs/api "kind:method AND(param:Catalog.Book OR returns:Catalog.Book)" --json
 codedocs show docs/api Catalog.Book --limit 5
 codedocs uses docs/api Catalog.Book --json
-codedocs coverage docs/api
+codedocs coverage docs/api --missing
+codedocs search docs/api "kind:method documented:false" --implicit exclude --limit 10 --json
 codedocs diff docs/previous docs/api --json
 ```
 
 | コマンド | 結果 |
 |---|---|
 | `search DIR QUERY` | シグネチャ、所属型、要約、ID。検索式は `inspect --query` と共通 |
-| `show DIR ID` | 指定した宣言の引数・戻り値・制約・属性・XMLコメント・参照先。型の場合はメンバ一覧も返す |
+| `show DIR ID` | 指定した宣言の引数・戻り値・制約・属性・XMLコメント・参照先。メンバには所属型とその説明、型にはメンバ一覧を添える |
 | `uses DIR ID` | 参照する宣言を1件ずつ、参照理由とともに返す。メソッド本体は解析対象外 |
-| `coverage DIR` | 種別ごとの summary 記述数と総数。既定で暗黙生成を除外 |
+| `coverage DIR [--missing]` | 種別ごとの summary 記述数と総数。`--missing` で未記載の宣言を全件列挙。既定で暗黙生成を除外 |
 | `diff OLD NEW` | ID の追加・削除、シグネチャとシンボル属性の表示上の変化。同じ可視性・構成の出力で比較する |
 
 `DIR` には生成ルート、`api.json` または `assets/lookup.json.br` を指定できます。通常は生成ルートを指定してください。JSON形式を指定するとそのデータを使います。JSONを含まない検索対応HTMLは、CLI用の圧縮索引も生成します。設定の `html.snapshot` を false にすると圧縮索引を省略します。古い出力では `schemaVersion: 1` の `api.json` を使えます。記録されていない完全修飾名などは再生成が必要です。
+
+メソッドの利用条件が型に書かれている場合は、`show` や MCP の `show` で所属型の説明も確認できます。HTML の「Copy Markdown」は表示中のメンバを、「MD」は選んだメンバだけをコピーします。どちらにも型の宣言と説明が 1 回入ります。
+
+`coverage` と `documented:true|false` は各宣言の `<summary>` を見ます。`<inheritdoc/>` で解決できた説明は記載済みです。空白のみ、`<remarks>` のみ、所属型にしか説明がないメンバは未記載です。`coverage --missing --json` は `detail.missing` に全件を返します。絞り込みやページ分割には `search` を使ってください。
 
 `ID` は検索結果の `id` をそのまま渡してください。一意な完全修飾名やHTMLアンカーも使えます。オーバーロードが複数あるときはIDで指定します。`show --json` では本体を `detail` に、所属メンバを `results` に返します。`coverage` 以外の既定ページサイズは20件です。`--offset` と `--limit` で変更できます。検索が0件でも有効なページを返します。Partial の出力を読むと終了コードは2です。
 

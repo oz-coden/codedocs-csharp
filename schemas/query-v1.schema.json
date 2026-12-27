@@ -51,6 +51,7 @@
         "summary": {"type": "string"},
         "isImplicitlyDeclared": {"type": "boolean"},
         "generated": {"type": "boolean"},
+        "declaringTypeSummary": {"type": ["string", "null"]},
         "references": {"type": "array", "items": {"type": "string"}}
       }
     },
@@ -79,6 +80,7 @@
       ],
       "properties": {
         "symbol": {"$ref": "#/$defs/symbol"},
+        "declaringType": {"anyOf": [{"$ref": "#/$defs/symbol"}, {"type": "null"}]},
         "accessibility": {"type": "string"},
         "modifiers": {"type": "array", "items": {"type": "string"}},
         "parameters": {"type": "array", "items": {"$ref": "#/$defs/parameter"}},
@@ -103,7 +105,10 @@
     "coverage": {
       "type": "object",
       "required": ["documented", "count"],
-      "properties": {"documented": {"type": "integer"}, "count": {"type": "integer"}}
+      "properties": {
+        "documented": {"type": "integer"}, "count": {"type": "integer"},
+        "missing": {"type": "array", "items": {"$ref": "#/$defs/symbol"}}
+      }
     },
     "comparison": {
       "type": "object",

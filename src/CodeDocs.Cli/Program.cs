@@ -64,24 +64,25 @@ public static class Program
     private const string Help = """
         CodeDocs.CSharp — compiler-oriented C# API documentation
 
-        codedocs build [input.sln|input.csproj] [--framework TFM] [--configuration NAME] [options]
+        codedocs build [input.sln|input.slnx|input.csproj] [--framework TFM] [--configuration NAME] [options]
         codedocs search SNAPSHOT QUERY       Search saved declarations without running MSBuild
-        codedocs show SNAPSHOT ID            Show one declaration and a page of its members
+        codedocs show SNAPSHOT ID            Show a declaration with its declaring type or a page of its members
         codedocs uses SNAPSHOT ID            Find references in visible declarations and documentation
-        codedocs coverage SNAPSHOT           Count XML summaries (excludes implicit symbols by default)
+        codedocs coverage SNAPSHOT [--missing]  Count XML summaries and optionally list all missing ones (excludes implicit symbols by default)
         codedocs diff OLD NEW                Compare IDs, signatures and attributes
         codedocs mcp SNAPSHOT                Serve read-only search, show and uses over stdio
         SNAPSHOT is a build directory, api.json or lookup.json.br.
         Offline queries support --json and --implicit include|exclude|only.
         Except coverage, offline queries support --offset N and --limit N (default 20).
 
-        codedocs inspect [input.sln|input.csproj] [--types-only] [--project NAME] [--namespace NAME] [--type NAME] [--member NAME]
+        codedocs inspect [input.sln|input.slnx|input.csproj] [--types-only] [--project NAME] [--namespace NAME] [--type NAME] [--member NAME]
                          [--query TEXT] [--implicit include|exclude|only] [--id ID] [--limit N] [--offset N] [--json]
         inspect writes declarations to stdout and diagnostics to stderr. Filters combine with AND.
         --query searches names, signatures and XML summaries. Use uppercase AND, OR, NOT,
         parentheses, quoted phrases, or /pattern/i. Adjacent terms are ANDed.
         Fields: name, kind, project, namespace, scope, summary, signature, returns, param,
-        static, async, obsolete, implicit, generated, extends, implements, attribute. Example: "kind:method param:int".
+        static, async, obsolete, implicit, generated, documented, extends, implements, attribute.
+        Example: "kind:method documented:false" finds methods without a nonempty XML summary.
         Other filters are exact and case-sensitive. --id selects a symbol using its JSON id.
         --offset skips N matches. --limit returns at most N matches (default: all).
         --json writes a compact result page with IDs, internal references and total count.

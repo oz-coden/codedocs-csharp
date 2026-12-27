@@ -21,7 +21,7 @@ public sealed class ApiSnapshot
     private ApiSnapshot(SavedIndex data)
     {
         if (data.State is not ("Success" or "Partial") || data.Items.Any(i => i is null || string.IsNullOrEmpty(i.Id) ||
-                i.TypeId == null || i.Search?.Name == null || i.Targets == null || i.Documentation == null ||
+                i.TypeId == null || i.Search?.Name == null || i.Search.Summary == null || i.Targets == null || i.Documentation == null ||
                 i.Targets.Any(r => r?.Id == null)))
             throw new QueryException("Invalid snapshot data.");
         this.data = data;
@@ -61,7 +61,7 @@ public sealed class ApiSnapshot
         item.Search.Kind, item.Search.Signature, item.Search.Summary, isImplicitlyDeclared = item.Search.Implicit,
         item.Search.Generated
     };
-    private static string Line(IndexItem item) => item.Search.Signature + (item.Search.Summary.Length > 0 ? " // " + item.Search.Summary : "")
+    private static string Line(IndexItem item) => item.Search.Signature + (item.Search.HasSummary ? " // " + item.Search.Summary : "")
         + "\n  " + item.Id;
     private QueryPage Page<T>(string command, IEnumerable<T> source, int offset, int limit, Func<T,object> project, Func<T,string> format,
         object? detail = null, string? heading = null, bool partialComparison = false)
@@ -95,17 +95,26 @@ public sealed class ApiSnapshot
         return Page("search",items,offset,limit,Brief,Line);
     }
 
-    /// <summary>Read one exact ID or unambiguous qualified name, with documentation, outgoing references and a page of members.</summary>
+    /// <summary>Read one exact ID or unambiguous qualified name, with documentation, declaring type, outgoing references and a page of members.</summary>
     public QueryPage Show(string id, int offset = 0, int limit = 20, bool? implicitMembers = null)
     {
         var hit = Resolve(id);
+        var owner = hit.Id == hit.TypeId ? null : byId[hit.TypeId];
         var refs = hit.Targets.Select(t => t.Id).Distinct(StringComparer.Ordinal).Where(byId.ContainsKey).ToArray();
         var detail = new
         {
-            symbol = Brief(hit), hit.Accessibility, hit.Modifiers, hit.Parameters, hit.Search.Returns,
+            symbol = Brief(hit), declaringType = owner == null ? null : Brief(owner),
+            hit.Accessibility, hit.Modifiers, hit.Parameters, hit.Search.Returns,
             hit.Search.FullReturns, hit.Constraints, hit.Attributes, hit.Documentation, references = refs
         };
-        var title = new StringBuilder(Line(hit));
+        var title = new StringBuilder();
+        if (owner != null)
+        {
+            title.Append("Declaring type ").Append(owner.Type);
+            if (owner.Search.HasSummary) title.Append(" // ").Append(owner.Search.Summary);
+            title.AppendLine();
+        }
+        title.Append(Line(hit));
         foreach (var note in hit.Documentation.Where(n => n.Section != "summary"))
             title.Append('\n').Append(note.Section).Append(' ').Append(note.Name).Append(": ").Append(note.Text);
         foreach (var attr in hit.Attributes) title.Append("\nAttribute: ").Append(attr);
@@ -125,14 +134,28 @@ public sealed class ApiSnapshot
     }
 
     /// <summary>Count nonempty XML summaries by kind. Implicit members are excluded by default.</summary>
-    public QueryPage Coverage(bool? implicitMembers = false)
+    /// <param name="implicitMembers">False excludes implicit declarations, true selects only them, null includes both.</param>
+    /// <param name="listMissing">Append all declarations without a resolved summary to the report.</param>
+    public QueryPage Coverage(bool? implicitMembers = false, bool listMissing = false)
     {
         var items = data.Items.Where(i => Include(i,implicitMembers)).ToArray();
         var groups = items.GroupBy(i => i.Search.Kind).OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => new { kind = g.Key, documented = g.Count(i => i.Search.Summary.Length > 0), count = g.Count() });
-        var n = items.Count(i => i.Search.Summary.Length > 0);
-        return Page("coverage",groups,0,int.MaxValue,g => g,g => $"{g.kind} {g.documented}/{g.count}",
-            new { documented = n, count = items.Length }, $"XML summaries {n}/{items.Length}");
+            .Select(g => new { kind = g.Key, documented = g.Count(i => i.Search.HasSummary), count = g.Count() });
+        var n = items.Count(i => i.Search.HasSummary);
+        var missing = listMissing ? items.Where(i => !i.Search.HasSummary).ToArray() : null;
+        object detail = missing == null ? new { documented = n, count = items.Length }
+            : new { documented = n, count = items.Length, missing = missing.Select(Brief) };
+        var page = Page("coverage",groups,0,int.MaxValue,g => g,g => $"{g.kind} {g.documented}/{g.count}",
+            detail, $"XML summaries {n}/{items.Length}");
+        if (missing == null) return page;
+        var report = new StringBuilder(page.Text).AppendLine().Append($"Missing XML summaries ({missing.Length})");
+        foreach (var group in missing.GroupBy(i => i.TypeId, StringComparer.Ordinal))
+        {
+            var owner = byId[group.Key];
+            report.AppendLine().Append($"[{owner.ProjectFile}] {owner.Type}");
+            foreach (var item in group) report.AppendLine().Append(Line(item));
+        }
+        return page with { Text = report.ToString() };
     }
 
     /// <summary>Compare IDs and declaration signatures with a newer snapshot. This does not classify binary compatibility.</summary>

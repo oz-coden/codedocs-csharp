@@ -30,12 +30,16 @@
   if (type && $('main h1 .tag')) {
     const rows = all('.members tbody tr');
     const title = $('.crumb').textContent.trim();
+    const typeSummary = $('main h1').dataset.summary;
+    const comment = text => '// ' + text.replace(/[\r\n\u0085\u2028\u2029]+/g,' ');
     function markdown(selected) {
-      const lines = ['// ' + title.replace(/[\r\n]+/g,' '), type.textContent];
+      const lines = [comment(title)];
+      if (typeSummary) lines.push(comment(typeSummary));
+      lines.push(type.textContent);
       for (const row of selected) {
         const summary = row.lastElementChild.textContent.trim();
         lines.push('');
-        if (summary) lines.push('// ' + summary.replace(/[\r\n]+/g,' '));
+        if (summary) lines.push(comment(summary));
         lines.push($('.declaration code', document.getElementById(row.dataset.target)).textContent);
       }
       const text = lines.join('\n');
