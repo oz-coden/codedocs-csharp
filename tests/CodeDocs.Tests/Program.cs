@@ -36,6 +36,8 @@ internal sealed class Suite
             ("Stable identity and internal references", () => Sync(Identities)), ("XML documentation and escaping", () => Sync(Documentation)),
             ("Deterministic renderers and link integrity", () => Sync(Renderers)), ("Snapshot transactions and path guards", () => Sync(Transactions)),
             ("Partial IDs and documentation inputs", () => Sync(InputIntegrity)),
+            ("API contract comparisons and overload names", () => Sync(() =>
+                ComparisonTests.Verify(source => Analyze(source), Check, scratch))),
             ("Declaring type context and XML summary coverage", () => Sync(DeclarationContext)),
             ("CLI configuration and discovery", () => Sync(ConfigurationRules)),
             ("Associated field attribute targets", () => Sync(() => MaintenanceTests.Attributes((source, visibility) => Analyze(source, visibility), Check, scratch))),

@@ -47,6 +47,22 @@ public partial class Other
     public partial event System.Action Changed { add { } remove { } }
 }
 """, encoding="utf-8")
+        (root / "A.cs").write_text("""
+namespace East { public class Token {} }
+namespace West { public class Token {} }
+namespace Catalog {
+    /// <summary>   </summary>
+    public partial class Gateway {
+        public void Take(East.Token token) {}
+        public void Take(West.Token token) {}
+    }
+}
+""", encoding="utf-8")
+        (root / "B.cs").write_text("""
+namespace Catalog;
+/// <summary>Accepts tokens from either side.</summary>
+public partial class Gateway {}
+""", encoding="utf-8")
         (root / "intro.md").write_text("# Catalog guide\nRead {@link Book}. <script>bad()</script>", encoding="utf-8")
         (root / "codedocs.json").write_text(json.dumps({
             "documentation": {"overview": "intro.md"},
@@ -65,7 +81,7 @@ public partial class Other
         assert (html / "constants.html").exists() and (html / "obsolete.html").exists()
         assert not (html / "extensions.html").exists()
         result = (root / "docs" / "markdown" / "api.md").read_text(encoding="utf-8")
-        for expected in ("Book", "Title", "Display label for the catalog"):
+        for expected in ("Book", "Title", "Display label for the catalog", "Take(East.Token token)", "Take(West.Token token)"):
             if expected not in result:
                 raise RuntimeError(f"Missing public documentation: {expected}")
         def inspect(*args, expected=0):
@@ -113,6 +129,9 @@ public partial class Other
         assert page("--query", "display LABEL", "--type", "Book")["results"][0]["name"] == "Title"
         assert page("--query", "HiddenValue", expected=3)["total"] == 0
         assert page("--offset", "9999")["results"] == []
+        tokens = page("--member", "Take")["results"]
+        assert {t["signature"] for t in tokens} == {"public void Take(East.Token token)", "public void Take(West.Token token)"}
+        assert all(t["declaringTypeSummary"] == "Accepts tokens from either side." for t in tokens)
         related, = page("--member", "Related")["results"]
         assert other["id"] in related["references"], related
         assert page("--id", other["id"])["results"][0]["type"] == "Catalog.Other"

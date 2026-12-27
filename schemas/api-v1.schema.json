@@ -258,6 +258,7 @@
         "extensionReceiver": {"anyOf": [{"$ref": "#/$defs/ParameterDocument"}, {"type": "null"}]},
         "extensionTarget": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
         "isPrimaryConstructor": {"type": "boolean"},
+        "usesQualifiedNames": {"type": "boolean"},
         "id": {"type": "string", "minLength": 1},
         "documentationId": {"type": "string"},
         "name": {"type": "string"},

@@ -57,6 +57,13 @@ def check(tool, root, cases):
             assert len(missing) == counts["detail"]["count"] - counts["detail"]["documented"]
             assert missing == query("search", path, "documented:false", "--implicit", "exclude", "--limit", 1000)["results"]
             assert hit in missing and not any(m["isImplicitlyDeclared"] for m in missing)
+            assert not any(m["kind"] == "Class" and m["name"] == "Gateway" for m in missing)
+            tokens = query("search", path, "kind:method name:Take")["results"]
+            assert len(tokens) == 2 and len({t["signature"] for t in tokens}) == 2
+            for item in tokens:
+                method = query("show", path, item["id"])["detail"]
+                assert method["parameters"][0]["fullType"] in item["signature"]
+                assert method["declaringType"]["summary"] == "Accepts tokens from either side."
             assert hit["id"] in invoke("coverage", path, "--missing")
             implicit = query("coverage", path, "--missing", "--implicit", "only")["detail"]["missing"]
             assert implicit and all(m["isImplicitlyDeclared"] for m in implicit)
@@ -72,11 +79,15 @@ def check(tool, root, cases):
         updated = json.loads(source.read_bytes())
         book = next(t for t in updated["types"] if t["name"] == "Book")
         title = next(m for m in book["members"] if m["name"] == "Title")
-        title["declaration"][0]["text"] += " /* changed */"
+        title["declaration"][0]["text"] += " /* presentation only */"
         changed = here / "updated.json"
+        changed.write_text(json.dumps(updated),encoding="utf-8")
+        assert query("diff",source,changed)["total"] == 0
+        title["valueType"]["qualifiedName"] = "Other.Title"
         changed.write_text(json.dumps(updated),encoding="utf-8")
         diff = query("diff",source,changed)
         assert diff["total"] == 1 and diff["results"][0]["change"] == "changed", diff
+        assert diff["results"][0]["after"]["contract"] == {"valueType": "Other.Title"}
         updated["state"] = "Partial"
         changed.write_text(json.dumps(updated),encoding="utf-8")
         assert json.loads(invoke("search",changed,"Book","--json",code=2))["state"] == "Partial"

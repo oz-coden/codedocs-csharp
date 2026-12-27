@@ -69,7 +69,7 @@ public static class Program
         codedocs show SNAPSHOT ID            Show a declaration with its declaring type or a page of its members
         codedocs uses SNAPSHOT ID            Find references in visible declarations and documentation
         codedocs coverage SNAPSHOT [--missing]  Count XML summaries and optionally list all missing ones (excludes implicit symbols by default)
-        codedocs diff OLD NEW                Compare IDs, signatures and attributes
+        codedocs diff OLD NEW                Compare IDs, qualified API types, modifiers, constraints and targeted attributes
         codedocs mcp SNAPSHOT                Serve read-only search, show and uses over stdio
         SNAPSHOT is a build directory, api.json or lookup.json.br.
         Offline queries support --json and --implicit include|exclude|only.

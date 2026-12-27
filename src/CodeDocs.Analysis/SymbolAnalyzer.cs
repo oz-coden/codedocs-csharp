@@ -26,8 +26,10 @@ internal sealed class AnalysisSession
     private CompilationUnit current = null!;
     private string projectId = "";
     private AttributeReader attributes = null!;
-    private static readonly SymbolDisplayFormat Display = new(
-        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypes,
+    private static readonly SymbolDisplayFormat Display = DeclarationFormat(SymbolDisplayTypeQualificationStyle.NameAndContainingTypes);
+    private static readonly SymbolDisplayFormat QualifiedDisplay = DeclarationFormat(SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces);
+    private static SymbolDisplayFormat DeclarationFormat(SymbolDisplayTypeQualificationStyle style) => new(
+        typeQualificationStyle: style,
         genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters | SymbolDisplayGenericsOptions.IncludeVariance | SymbolDisplayGenericsOptions.IncludeTypeConstraints,
         memberOptions: SymbolDisplayMemberOptions.IncludeAccessibility | SymbolDisplayMemberOptions.IncludeModifiers |
             SymbolDisplayMemberOptions.IncludeType | SymbolDisplayMemberOptions.IncludeParameters | SymbolDisplayMemberOptions.IncludeExplicitInterface |
@@ -145,7 +147,8 @@ internal sealed class AnalysisSession
         Accessibility.ProtectedAndInternal => "private protected", _ => ""
     };
 
-    private IReadOnlyList<TextPart> Parts(ISymbol symbol, bool typeOnly = false) => symbol.ToDisplayParts(typeOnly ? TypeDisplay : Display)
+    private IReadOnlyList<TextPart> Parts(ISymbol symbol, bool typeOnly = false, bool qualify = false) =>
+        symbol.ToDisplayParts(qualify ? QualifiedDisplay : typeOnly ? TypeDisplay : Display)
         .Select(p => new TextPart(p.ToString(), Resolve(p.Symbol))).ToArray();
     private TypeReference TypeRef(ITypeSymbol symbol) => new(symbol.ToDisplayString(TypeDisplay), Resolve(symbol), symbol.TypeKind.ToString(),
         symbol switch
@@ -202,7 +205,9 @@ internal sealed class AnalysisSession
 
     private TypeDocument BuildType(INamedTypeSymbol type)
     {
-        var members = Unambiguous(ApiMembers(type).Where(policy.Visible)).Select(BuildMember).OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
+        var visible = Unambiguous(ApiMembers(type).Where(policy.Visible)).ToArray();
+        var qualify = OverloadNames.Collisions(visible);
+        var members = visible.Select(m => BuildMember(m, qualify.Contains(m))).OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
         var relationships = new List<Relationship>();
         if (type.BaseType is not null) relationships.Add(new("BaseType", TypeRef(type.BaseType)));
         relationships.AddRange(type.Interfaces.Select(t => new Relationship("Interface", TypeRef(t))));
@@ -276,7 +281,7 @@ internal sealed class AnalysisSession
         return parts;
     }
 
-    private MemberDocument BuildMember(ISymbol symbol)
+    private MemberDocument BuildMember(ISymbol symbol, bool qualify = false)
     {
         var method = symbol as IMethodSymbol;
         var property = symbol as IPropertySymbol;
@@ -296,7 +301,7 @@ internal sealed class AnalysisSession
             .Concat(typeParameters.SelectMany(p => Attributes(p)))
             .Concat(receiver == null ? [] : Attributes(receiver))
             .Concat(AccessorSymbols(symbol).SelectMany(a => Attributes(a).Concat(a.Parameters.SelectMany(p => Attributes(p))))), Id(symbol)));
-        var declaration = Parts(symbol).ToList();
+        var declaration = Parts(symbol, qualify: qualify).ToList();
         var modifiers = Modifiers(symbol);
         string[] prefixModifiers = ["public", "protected", "internal", "private", "file", "new", "static", "abstract", "virtual", "sealed", "override", "readonly", "extern", "required", "volatile", "const"];
         var insertion = 0;
@@ -318,7 +323,7 @@ internal sealed class AnalysisSession
         if (receiver != null)
         {
             ExtensionBlocks.Wrap(declaration, string.IsNullOrEmpty(receiver.Name)
-                ? Parts(receiver.Type, true) : Parts(receiver), blockGenerics);
+                ? Parts(receiver.Type, true, qualify) : Parts(receiver, qualify: qualify), blockGenerics);
         }
         return new()
         {
@@ -337,7 +342,7 @@ internal sealed class AnalysisSession
             ExtensionReceiver = receiver == null ? null : Parameter(receiver),
             ExtensionTarget = receiver != null ? TypeRef(receiver.Type) :
                 method is { IsExtensionMethod: true, Parameters.Length: > 0 } ? TypeRef(method.Parameters[0].Type) : null,
-            IsPrimaryConstructor = method is not null && IsPrimary(method)
+            UsesQualifiedNames = qualify, IsPrimaryConstructor = method is not null && IsPrimary(method)
         };
     }
 

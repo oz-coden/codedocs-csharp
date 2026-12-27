@@ -87,7 +87,7 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
                         "None" => "", "RefReadOnlyParameter" => "ref readonly ", _ => p.RefKind.ToLowerInvariant() + " "
                     }) + p.Type.Display)) + ")";
                 if (member.ExtensionReceiver is { } receiver) caption = receiver.Type.Display + "." + caption;
-                if (SymbolKinds.Of(member) is ApiKind.Operator or ApiKind.Conversion) caption = Presentation.Signature(member);
+                if (member.UsesQualifiedNames || SymbolKinds.Of(member) is ApiKind.Operator or ApiKind.Conversion) caption = Presentation.Signature(member);
                 b.Append($"<article id=\"{member.Anchor}\"><h3><a href=\"#{member.Anchor}\">{E(caption)}</a><a href=\"#summary\" class=\"up\">↑ Summary</a></h3>");
                 b.Append(ObsoleteLabel(member) + Declaration(member));
                 if (member.IsPrimaryConstructor) b.Append("<p>Primary constructor.</p>");
