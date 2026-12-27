@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Use an isolated display, D-Bus session and Orca profile on the Linux runner.
 set -eu
-export LANG=en_US.UTF-8 GTK_MODULES=gail:atk-bridge MOZ_ENABLE_WAYLAND=0
-export NO_AT_BRIDGE=0
+export LANG=en_US.UTF-8 MOZ_ENABLE_WAYLAND=0
+unset NO_AT_BRIDGE
+pulseaudio --start --exit-idle-time=-1
+speech-dispatcher -d
 profile=$(mktemp -d)
 trap 'rm -rf "$profile"' EXIT
 openbox >/dev/null 2>&1 &
@@ -21,6 +23,8 @@ for attempt in {1..10}; do
   sleep 1
 done
 trace="$profile/speech.log"
+tail -12 "$profile/startup"
+grep -iE "search api|focus.*entry|Traceback|exception|results? available" "$trace" | tail -12 | cut -c1-180
 grep -i 'SPEECH OUTPUT' "$trace" | cut -c1-150 | tail -40
 grep -iE 'SPEECH OUTPUT.*Search A ?P ?I' "$trace" >/dev/null
 grep -iE 'SPEECH OUTPUT.*results? available' "$trace" >/dev/null
