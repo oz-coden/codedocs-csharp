@@ -22,9 +22,11 @@ public static class HtmlRenderer
         var overview = options.Notes.Overview != null ? notes.Markdown(options.Notes.Overview, "")
             : rootProject != null ? notes.Project(rootProject, "") : "";
         var version = rootProject?.AssemblyVersion is { } v ? "v" + E(v) + " · " : "";
-        var projects = doc.Projects.Select(p => Row(Linked(p.Name, HtmlPaths.Project(p)), E(notes.Description(p)), p.TypeIds.Count.ToString()));
+        static string TypeCount(int count) =>
+            count + "<span class=\"count-unit\" aria-hidden=\"true\">" + (count == 1 ? " type" : " types") + "</span>";
+        var projects = doc.Projects.Select(p => Row(Linked(p.Name, HtmlPaths.Project(p)), E(notes.Description(p)), TypeCount(p.TypeIds.Count)));
         var namespaces = doc.Namespaces.Select(n => Row(Linked(NamespaceName(n.Name), HtmlPaths.Namespace(n.Name)),
-            E(notes.NamespaceSummary(n.Name)), n.TypeIds.Count.ToString()));
+            E(notes.NamespaceSummary(n.Name)), TypeCount(n.TypeIds.Count)));
         layout.Page("index.html", doc.Name, $"<h1>{E(doc.Name)} API</h1><p class=\"muted\">{version}{doc.Projects.Count} projects · {doc.Types.Count} types · {api.Symbols.Length - doc.Types.Count} members</p>" +
             overview + "<h2 id=\"projects\">Projects</h2>" + Table(["Project","Description","Types"], projects) +
             "<h2 id=\"namespaces\">Namespaces</h2>" + Table(["Namespace","Description","Types"], namespaces));

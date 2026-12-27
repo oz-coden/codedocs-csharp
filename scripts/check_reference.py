@@ -42,6 +42,13 @@ def exercise(base):
         expect(page.locator('#explorer [aria-current="page"]')).to_contain_text("WorkspaceLoader")
         page.locator(".brand").click()
         expect(page).to_have_url(base + "index.html")
+        units = [page.locator(f"#{key} + table .count-unit").first for key in ("projects", "namespaces")]
+        for unit in units:
+            expect(unit).to_be_hidden()
+        page.set_viewport_size({"width": 390, "height": 844})
+        for unit in units:
+            expect(unit).to_be_visible()
+            expect(unit).to_contain_text("type")
         browser.close()
     assert not errors, errors
     print("PASS: subpath hosting, regex search, preview, deep link, explorer and navigation.")
