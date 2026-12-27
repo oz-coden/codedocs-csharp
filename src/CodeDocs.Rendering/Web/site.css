@@ -144,6 +144,8 @@ kbd,mark{padding:2px 5px;border-radius:4px;background:var(--band);color:var(--in
 .copy{margin:0}
 :is(h1,h2,h3) .copy{opacity:.55;margin-inline:7px}
 .copy:hover,.copy:focus{opacity:1}
+.copy-md{font:600 12px/1.55 system-ui;letter-spacing:0;color:var(--blue);border:1px solid var(--line);background:var(--quiet);border-radius:5px;padding:4px 8px}
+.copy-md:hover{background:var(--active)}
 .members th a:first-child{font-weight:700}
 .members th a:not(:first-child){color:var(--teal)}
 tbody th a{font-weight:600}

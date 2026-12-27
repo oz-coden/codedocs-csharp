@@ -23,7 +23,7 @@ internal static class HtmlAssets
     {
         void Asset(string file, string contents) => Write(directory, "assets/" + file, contents);
         Asset("site.css", Resource("site.css"));
-        Asset("site.js", Resource("site.js"));
+        Asset("site.js", string.Join("\n", new[] { "site.js", "reading.js", "navigation.js", "filters.js", "copy.js" }.Select(Resource)));
         Asset("explorer.js", "window.CodeDocsTree=" + JsonSerializer.Serialize(api.Doc.Projects.Select(p => new
         {
             name = p.Name, path = p.File, url = HtmlPaths.Project(p),
