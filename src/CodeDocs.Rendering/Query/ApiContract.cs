@@ -20,6 +20,7 @@ internal sealed class ApiContract
         if (symbol is TypeDocument type)
         {
             if (type.BaseType != null) contract.fields.Add("baseType", TypeName(type.BaseType));
+            if (type.EnumUnderlyingType != null) contract.fields.Add("enumUnderlyingType", TypeName(type.EnumUnderlyingType));
             contract.Set("interfaces", type.Interfaces.Select(TypeName));
             if (type.DelegateSignature is { } invoke)
             {
@@ -29,6 +30,15 @@ internal sealed class ApiContract
         }
         else contract.Member((MemberDocument)symbol);
         return (contract.fields, contract.attributes.ToArray());
+    }
+
+    internal static string[] ChangedFields(Dictionary<string, string> before, Dictionary<string, string> after)
+    {
+        // Older v1 exports have no enum storage metadata. An unknown type is not evidence of a change.
+        bool Known(string field) => field != "enumUnderlyingType" || before.ContainsKey(field) && after.ContainsKey(field);
+        return before.Keys.Union(after.Keys, StringComparer.Ordinal)
+            .Where(field => Known(field) && before.GetValueOrDefault(field) != after.GetValueOrDefault(field))
+            .Order(StringComparer.Ordinal).ToArray();
     }
 
     internal static string TypeName(TypeReference type) =>

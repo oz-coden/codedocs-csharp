@@ -5,12 +5,11 @@ using CodeDocs.Model;
 
 namespace CodeDocs.Rendering;
 
-internal sealed record Target(string Id, string Kind);
 internal sealed record ParameterInfo(string Name, string Type, string FullType, string Modifier, string? DefaultValue, bool IsOptional, bool IsParams);
 internal sealed record Note(string Section, string? Name, string Text);
 internal sealed record IndexItem(string Id, string TypeId, string Type, string ProjectFile, string RawName,
     SearchEntry Search, string Accessibility, string[] Modifiers, ParameterInfo[] Parameters, string[] Constraints,
-    string[] Attributes, Note[] Documentation, Target[] Targets, Dictionary<string,string> Contract)
+    string[] Attributes, Note[] Documentation, ReferenceTarget[] Targets, Dictionary<string,string> Contract)
 {
     public static IndexItem Create(ProjectDocument project, TypeDocument owner, SymbolDocument symbol)
     {
@@ -19,16 +18,12 @@ internal sealed record IndexItem(string Id, string TypeId, string Type, string P
             .Where(e => DocumentationContent.Sections.Contains(e.Name.LocalName))
             .Select(e => new Note(e.Name.LocalName, e.Attribute("name")?.Value ?? e.Attribute("cref")?.Value,
                 string.Concat(e.Nodes().Select(DocumentationContent.SummaryText)).Trim())).ToArray() ?? [];
-        var targets = DeclarationReferences.From(symbol).Select(r => new Target(r.Id, r.Kind))
-            .Concat(symbol.Documentation.References.Values.Select(id => new Target(id, "Documentation")))
-            .Concat(symbol.Declaration.Where(p => p.TargetId != null).Select(p => new Target(p.TargetId!, "Declaration")))
-            .Where(r => r.Id != symbol.Id).Distinct().OrderBy(r => r.Id, StringComparer.Ordinal).ThenBy(r => r.Kind, StringComparer.Ordinal);
         var (contract, attributes) = ApiContract.Create(symbol);
         return new(symbol.Id, owner.Id, SearchEntry.Qualified(owner), project.File, symbol.Name,
             SearchEntry.Create(project, owner, symbol), symbol.Accessibility, symbol.Modifiers.ToArray(),
             member?.Parameters.Select(p => new ParameterInfo(p.Name, p.Type.Display, ApiContract.TypeName(p.Type), p.RefKind, p.DefaultValue, p.IsOptional, p.IsParams)).ToArray() ?? [],
             (member?.ExtensionTypeParameters ?? []).Concat(symbol.GenericParameters).SelectMany(g => g.ConstraintItems.Select(c => g.Name + " : " + c)).ToArray(),
-            attributes, notes, targets.ToArray(), contract);
+            attributes, notes, DeclarationReferences.ForQuery(symbol).ToArray(), contract);
     }
 }
 
@@ -39,8 +34,8 @@ internal sealed record SavedIndex(int IndexVersion, string Input, string State, 
     internal static SavedIndex Create(SolutionDocument doc)
     {
         var projects = doc.Projects.ToDictionary(p => p.Id, StringComparer.Ordinal);
-        var items = doc.Types.SelectMany(t => Presentation.MemberGroups(t).SelectMany(g => g.Members)
-            .Cast<SymbolDocument>().Prepend(t).Select(s => IndexItem.Create(projects[t.ProjectId], t, s))).ToArray();
+        var items = doc.Types.SelectMany(t => Presentation.Declarations(t)
+            .Select(s => IndexItem.Create(projects[t.ProjectId], t, s))).ToArray();
         return new(CurrentVersion, doc.Input, doc.State.ToString(), doc.Visibility?.ToString(), doc.Framework, doc.Configuration, doc.ToolVersion, items);
     }
 }

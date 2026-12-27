@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup><ProjectReference Include="../CodeDocs.Model/CodeDocs.Model.csproj" /></ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../../schemas/api-v1.schema.json" LogicalName="api-v1.schema.json" />
     <EmbeddedResource Include="Web/*.js;Web/*.css" LogicalName="Web.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

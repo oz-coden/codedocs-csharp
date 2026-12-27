@@ -29,6 +29,14 @@ internal static class Presentation
     internal static IEnumerable<TypeDocument> OrderTypes(IEnumerable<TypeDocument> types) =>
         types.OrderBy(t => t.Name, StringComparer.Ordinal).ThenBy(t => t.Id, StringComparer.Ordinal);
 
+    // Stable traversal order shared by live inspection, saved queries and the browser search index.
+    internal static IEnumerable<SymbolDocument> Declarations(TypeDocument type)
+    {
+        yield return type;
+        foreach (var group in MemberGroups(type))
+            foreach (var member in group.Members) yield return member;
+    }
+
     internal static IReadOnlyList<(string Category, MemberDocument[] Members)> MemberGroups(TypeDocument type)
     {
         var lookup = type.Members.ToLookup(m => m.Category, StringComparer.Ordinal);

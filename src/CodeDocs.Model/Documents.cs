@@ -313,6 +313,8 @@ public sealed record TypeDocument : SymbolDocument
     public string? ContainingTypeId { get; init; }
     /// <summary>Direct base type, including external bases that have no link.</summary>
     public TypeReference? BaseType { get; init; }
+    /// <summary>Enum storage type, including the implicit int default. Null for other types or older exports.</summary>
+    public TypeReference? EnumUnderlyingType { get; init; }
     /// <summary>Directly declared interfaces with generic arguments.</summary>
     public IReadOnlyList<TypeReference> Interfaces { get; init; } = [];
     /// <summary>Selected declarations on the merged type in stable ID order.</summary>

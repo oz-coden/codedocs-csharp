@@ -33,11 +33,11 @@ internal sealed class ApiCatalog
         ByNamespace = doc.Types.ToLookup(t => t.Namespace);
         ByProject = doc.Types.ToLookup(t => t.ProjectId);
         Nested = doc.Types.ToLookup(t => t.ContainingTypeId);
-        Symbols = doc.Types.SelectMany(t => Presentation.MemberGroups(t).SelectMany(g => g.Members)
-            .Cast<SymbolDocument>().Prepend(t).Select(s => (Owner: t, Symbol: s))).ToArray();
+        Symbols = doc.Types.SelectMany(t => Presentation.Declarations(t)
+            .Select(s => (Owner: t, Symbol: s))).ToArray();
         Entries = Symbols.ToDictionary(x => x.Symbol.Id,
             x => new HtmlEntry(SearchEntry.Create(Projects[x.Owner.ProjectId], x.Owner, x.Symbol), Links[x.Symbol.Id]), StringComparer.Ordinal);
-        Uses = Symbols.SelectMany(x => DeclarationReferences.From(x.Symbol).Distinct()
+        Uses = Symbols.SelectMany(x => DeclarationReferences.Structural(x.Symbol).Distinct()
                 .Where(r => r.Id != x.Symbol.Id && Types.ContainsKey(r.Id))
                 .Select(r => (r.Id, Use: new Usage(r.Kind, x.Owner, x.Symbol))))
             .ToLookup(x => x.Id, x => x.Use, StringComparer.Ordinal);

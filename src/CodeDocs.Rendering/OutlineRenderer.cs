@@ -55,24 +55,22 @@ public static class OutlineRenderer
         {
             token.ThrowIfCancellationRequested();
             var project = projects[type.ProjectId];
-            var name = type.Namespace.Length == 0 ? type.Name : type.Namespace + "." + type.Name;
+            var name = SearchEntry.Qualified(type);
             if (query.Project != null && query.Project != project.Name && query.Project != project.File) continue;
             if (query.Namespace != null && query.Namespace != type.Namespace) continue;
             if (query.Type != null && query.Type != type.Name && query.Type != name) continue;
+            bool Matches(MemberDocument m) => query.Member == m.Name || query.Member == SearchEntry.DisplayName(type, m);
             if (query.TypesOnly)
             {
-                if (query.Member == null || type.Members.Any(m => m.Name == query.Member || (SymbolKinds.Of(m) == ApiKind.Constructor && type.Name == query.Member)))
-                    yield return new(project, type, name, type);
+                if (query.Member == null || type.Members.Any(Matches)) yield return new(project, type, name, type);
                 continue;
             }
-            if (query.Member == null) yield return new(project, type, name, type);
-            foreach (var group in Presentation.MemberGroups(type))
-                foreach (var member in group.Members)
-                {
-                    token.ThrowIfCancellationRequested();
-                    if (query.Member == null || query.Member == member.Name || (SymbolKinds.Of(member) == ApiKind.Constructor && type.Name == query.Member))
-                        yield return new(project, type, name, member);
-                }
+            foreach (var symbol in Presentation.Declarations(type))
+            {
+                token.ThrowIfCancellationRequested();
+                if (query.Member == null || symbol is MemberDocument member && Matches(member))
+                    yield return new(project, type, name, symbol);
+            }
         }
     }
 
@@ -116,15 +114,13 @@ public static class OutlineRenderer
                 schemaVersion = JsonVersions.Query, command = "inspect", state = document.State.ToString(), total, offset = query.Offset,
                 results = page.Select(h => new
                 {
-                    id = h.Symbol.Id, name = SearchEntry.Create(h.Project, h.Owner, h.Symbol).Name, rawName = h.Symbol.Name, project = h.Project.File,
+                    id = h.Symbol.Id, name = SearchEntry.DisplayName(h.Owner, h.Symbol), rawName = h.Symbol.Name, project = h.Project.File,
                     type = h.QualifiedName, typeId = h.Owner.Id,
                     declaringTypeSummary = h.Symbol is MemberDocument ? summaries[h.Owner.Id] : null,
                     kind = SymbolKinds.Key(h.Symbol),
                     isImplicitlyDeclared = h.Symbol.IsImplicitlyDeclared, generated = h.Symbol.Declarations.Any(d => d.Generated),
                     signature = h.Signature, summary = h.Description,
-                    references = h.Symbol.Declaration.Select(p => p.TargetId)
-                        .Concat(h.Symbol.Documentation.References.Values)
-                        .OfType<string>().Where(id => id != h.Symbol.Id).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+                    references = DeclarationReferences.ForQuery(h.Symbol).Select(r => r.Id).Distinct(StringComparer.Ordinal)
                 })
             }));
         }

@@ -25,6 +25,11 @@ def check(tool, root):
     api, replies = contract("api"), contract("query")
     model = json.loads((root / "json/api.json").read_bytes())
     validate(api, model)
+    # Current writers emit even optional v1 fields. Readers must still accept historical snapshots.
+    types = model["types"]
+    assert all("enumUnderlyingType" in t for t in types)
+    assert any(t["enumUnderlyingType"] for t in types if t["kind"] == "Enums")
+    assert all("usesQualifiedNames" in m for t in types for m in t["members"])
     validate(api, {**model, "futureMetadata": {}, "state": "Partial", "types": []})
     assert not api.is_valid({**model, "schemaVersion": 2})
     assert not api.is_valid({**model, "types": None})

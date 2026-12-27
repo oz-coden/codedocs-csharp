@@ -14,45 +14,28 @@ internal static class JsonVersions
 /// <summary>Serializes the semantic model without presentation-specific transformations.</summary>
 public static class JsonRenderer
 {
-    // Only explicitly selected properties cross the v1 export boundary.
-    private static readonly Dictionary<Type, HashSet<string>> Fields = new()
-    {
-        [typeof(TextPart)] = ["Text", "TargetId"],
-        [typeof(TypeReference)] = ["Display", "TargetId", "Kind", "Arguments", "NullableAnnotation", "Name", "MetadataName", "QualifiedName", "Namespace", "AssemblyIdentity", "IsValueType", "IsReferenceType", "IsNativeInteger", "IsUnboundGenericType", "ContainingType", "TupleElements", "ArrayRank", "IsSZArray", "ElementType", "PointedAtType", "FunctionPointer", "TypeParameter"],
-        [typeof(TupleElementDocument)] = ["Name", "IsExplicitlyNamed", "Type"],
-        [typeof(TypeParameterReference)] = ["Ordinal", "Kind", "DeclaringDocumentationId"],
-        [typeof(FunctionPointerParameterDocument)] = ["Type", "RefKind", "ScopedKind"],
-        [typeof(FunctionPointerDocument)] = ["ReturnType", "ReturnRefKind", "CallingConvention", "UnmanagedCallingConventionTypes", "Parameters"],
-        [typeof(ConstantDocument)] = ["Kind", "Type", "Display", "IsNull", "Value", "ReferencedType", "Elements"],
-        [typeof(GenericConstraintDocument)] = ["Kind", "Display", "Type", "Declaration"],
-        [typeof(DocumentationNode)] = ["Kind", "Name", "Text", "Attributes", "Children", "ReferenceId"],
-        [typeof(DocumentationInheritance)] = ["TargetId", "DocumentationId", "Path", "Status"],
-        [typeof(SourceDeclaration)] = ["File", "Line", "Generated"],
-        [typeof(AttributeDocument)] = ["Display", "Type", "Target", "ConstructorArguments", "NamedArguments", "ConstructorId", "ConstructorValues", "NamedValues"],
-        [typeof(GenericParameterDocument)] = ["Name", "Variance", "Constraints", "ConstraintItems", "Attributes", "ConstraintDetails"],
-        [typeof(AccessorDocument)] = ["Kind", "Accessibility", "Attributes", "Modifiers", "Parameters"],
-        [typeof(ParameterDocument)] = ["Name", "Type", "RefKind", "ScopedKind", "IsParams", "IsOptional", "DefaultValue", "Attributes", "Default"],
-        [typeof(Relationship)] = ["Kind", "Type", "MemberId"],
-        [typeof(DocumentationComment)] = ["RawXml", "Xml", "References", "InheritedFrom", "Sections", "Inheritances"],
-        [typeof(DiagnosticDocument)] = ["Severity", "Code", "Message", "File", "Line"],
-        [typeof(InheritedMemberDocument)] = ["DeclaringType", "TypeId", "Name", "MemberId", "Category"],
-        [typeof(MemberDocument)] = ["Category", "ValueType", "Parameters", "ExplicitImplementations", "Accessors", "AccessorDetails", "ConstantValue", "Constant", "ReturnRefKind", "IsExtensionMethod", "ExtensionTypeParameters", "ExtensionReceiver", "ExtensionTarget", "IsPrimaryConstructor", "Id", "DocumentationId", "Name", "Accessibility", "Declaration", "Modifiers", "Declarations", "Attributes", "Documentation", "GenericParameters", "Relationships", "IsImplicitlyDeclared", "Anchor"],
-        [typeof(TypeDocument)] = ["Namespace", "ProjectId", "Kind", "ContainingTypeId", "BaseType", "Interfaces", "Members", "InheritedMembers", "DelegateSignature", "Id", "DocumentationId", "Name", "Accessibility", "Declaration", "Modifiers", "Declarations", "Attributes", "Documentation", "GenericParameters", "Relationships", "IsImplicitlyDeclared", "Anchor"],
-        [typeof(NamespaceDocument)] = ["Name", "TypeIds"],
-        [typeof(ProjectDocument)] = ["Id", "Name", "File", "AssemblyName", "TargetFramework", "LanguageVersion", "NullableContext", "PreprocessorSymbols", "References", "Attributes", "TypeIds", "ReferencedProjectIds", "AssemblyVersion"],
-    };
-
     private static readonly JsonSerializerOptions Options = CreateOptions();
 
     private static JsonSerializerOptions CreateOptions()
     {
+        // The embedded v1 definitions are the export list, including optional fields on new writers.
+        using var stream = typeof(JsonRenderer).Assembly.GetManifestResourceStream("api-v1.schema.json")
+            ?? throw new InvalidOperationException("Missing embedded API schema.");
+        using var schema = JsonDocument.Parse(stream);
+        var fields = schema.RootElement.GetProperty("$defs").EnumerateObject().ToDictionary(
+            def => def.Name,
+            def => def.Value.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal),
+            StringComparer.Ordinal);
         var resolver = new DefaultJsonTypeInfoResolver();
         resolver.Modifiers.Add(info =>
         {
-            if (!Fields.TryGetValue(info.Type, out var fields)) return;
-            for (int i = info.Properties.Count - 1; i >= 0; i--)
-                if (info.Properties[i].AttributeProvider is not System.Reflection.PropertyInfo property || !fields.Contains(property.Name))
-                    info.Properties.RemoveAt(i);
+            if (info.Kind != JsonTypeInfoKind.Object || info.Type.Assembly != typeof(SymbolDocument).Assembly) return;
+            if (!fields.TryGetValue(info.Type.Name, out var allowed))
+                throw new InvalidOperationException($"Missing API schema definition for {info.Type.Name}.");
+            for (var i = info.Properties.Count - 1; i >= 0; i--)
+                if (!allowed.Contains(info.Properties[i].Name)) info.Properties.RemoveAt(i);
+            if (info.Properties.Count != allowed.Count)
+                throw new InvalidOperationException($"The exported fields of {info.Type.Name} do not match the API schema.");
         });
         return new()
         {

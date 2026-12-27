@@ -2,21 +2,31 @@ using CodeDocs.Model;
 
 namespace CodeDocs.Rendering;
 
+internal sealed record ReferenceTarget(string Id, string Kind);
+
 internal static class DeclarationReferences
 {
-    internal static IEnumerable<(string Id,string Kind)> From(SymbolDocument symbol)
+    // Both live inspection and offline queries include documentation links as well as structural uses.
+    internal static IEnumerable<ReferenceTarget> ForQuery(SymbolDocument symbol) =>
+        Structural(symbol)
+            .Concat(symbol.Documentation.References.Values.Select(id => new ReferenceTarget(id, "Documentation")))
+            .Concat(symbol.Declaration.Where(p => p.TargetId != null).Select(p => new ReferenceTarget(p.TargetId!, "Declaration")))
+            .Where(r => r.Id != symbol.Id).Distinct()
+            .OrderBy(r => r.Id, StringComparer.Ordinal).ThenBy(r => r.Kind, StringComparer.Ordinal);
+
+    internal static IEnumerable<ReferenceTarget> Structural(SymbolDocument symbol)
     {
         foreach (var r in symbol.Relationships)
         {
-            if (r.Type.TargetId is { } target) yield return (target, r.Kind);
+            if (r.Type.TargetId is { } target) yield return new(target, r.Kind);
             foreach (var child in Children(r.Type))
-                if (child.TargetId != null) yield return (child.TargetId, "Type component");
+                if (child.TargetId != null) yield return new(child.TargetId, "Type component");
         }
         if (symbol is MemberDocument { ExtensionTarget: { } receiver })
         {
-            if (receiver.TargetId is { } extended) yield return (extended, "Extension");
+            if (receiver.TargetId is { } extended) yield return new(extended, "Extension");
             foreach (var child in Children(receiver))
-                if (child.TargetId != null) yield return (child.TargetId, "Type component");
+                if (child.TargetId != null) yield return new(child.TargetId, "Type component");
         }
     }
 

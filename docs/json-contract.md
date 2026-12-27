@@ -23,6 +23,8 @@
 
 `types[].id` と `members[].id` はプロジェクトとオーバーロードを区別する。ID は分解せずそのまま次の要求に渡す。名前、プロジェクトパス、シグネチャなどが変わると ID も変わり得る。`anchor` は HTML 内の参照に使う。`declaration` の各要素の `text` を順に連結すれば表示用の宣言を復元できる。外部型などで `targetId` が null でも表示文字列は利用できる。
 
+型の任意フィールド `enumUnderlyingType` は列挙型の基底となる整数型を保持する。省略時は `System.Int32`、列挙型以外では null となる。旧版が生成したファイルではこのフィールドがないことがある。`diff` は両方に基底の整数型が記録されている場合に比較する。
+
 メンバの任意フィールド `usesQualifiedNames` は、同じ型内のオーバーロードを区別するために宣言を名前空間で修飾した場合に true となる。これにより同じ API の表示が変わっても ID は変わらない。既存 HTML の表示更新には再生成が必要になる。
 
 `documentation.rawXml` はコンパイラが提供した XML、`xml` は展開後の XML。`sections` は展開後の構造を持つ。説明のない宣言の summary は空として扱う。浮動小数点の特殊値は文字列で表現する。
@@ -43,6 +45,8 @@
 メンバの `show` では `detail.declaringType` が所属型の検索結果を持ち、型自身の照会では null になる。`inspect` の各メンバには `declaringTypeSummary`、型には同じキーで null を返す。宣言自身の `summary` は所属型の説明と区別する。
 
 `coverage --missing` は `detail.missing` に検索結果と同じ形式で未記載の宣言を列挙する。該当する宣言がない場合は空配列になる。オプションを省略した場合、このキーを出力しない。`total` は種別ごとの集計行数を表す。これらの追加フィールドは v1 の旧出力には含まれない。
+
+`inspect` の `results[].references` と `show` の `detail.references` は、同じ解析結果であれば同じ参照先 ID を返す。属性の型と引数、型引数の制約、宣言と XML コメントから解決した内部参照を含む。
 
 メンバの `show` の `parameters[].fullType` は完全修飾型名を保持する。引数・型パラメータ・アクセサの属性は、たとえば `parameter[0].symbol` のような付与先を添えて `detail.attributes` に並ぶ。添字は 0 から数える。
 
