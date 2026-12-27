@@ -1,20 +1,13 @@
 name: Self documentation
 on:
+  workflow_call:
   push:
+    branches-ignore: [main]
+    tags: ['**']
   pull_request:
 permissions:
   contents: read
 jobs:
-  pages-readiness:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/quality/reference-publication'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: read
-    steps:
-      - name: Identify the existing Pages source and URL
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/$GITHUB_REPOSITORY/pages" --jq '[.html_url, .build_type, .source.branch, .source.path, .status] | @tsv'
   self-documentation:
     strategy:
       matrix:
@@ -43,7 +36,8 @@ jobs:
         run: artifacts/tool/codedocs build CodeDocs.CSharp.sln --visibility all --format html --format markdown --format json --single-file -o artifacts/self-repeat
       - name: Document public API with multi-file Markdown
         shell: bash
-        run: artifacts/tool/codedocs build CodeDocs.CSharp.sln --visibility public --format html --format markdown --format json -o artifacts/self-public
+        working-directory: docs/reference
+        run: ../../artifacts/tool/codedocs build
       - name: Validate generated snapshots
         run: python scripts/verify_snapshot.py artifacts/self-all artifacts/self-repeat artifacts/self-public artifacts/tool/codedocs
       - uses: actions/upload-artifact@v4
@@ -70,3 +64,8 @@ jobs:
           path: artifacts/self-public/html/
           if-no-files-found: error
           retention-days: 14
+      - name: Stage the verified site for Pages
+        if: runner.os == 'Linux' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: artifacts/self-public/html/

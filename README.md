@@ -6,6 +6,18 @@ C# の `.sln` / `.csproj` を Roslyn・MSBuild で静的解析し、API ドキ�
 
 コンパイラが把握できる型・メンバ・シグネチャ・構造的関係・XML Documentation を記録します。AI や LLM、説明文の自動生成、メソッド内部の呼出し解析は使用しません。
 
+**[生成例をブラウザで開く](https://oz-coden.github.io/codedocs-csharp/)**　CodeDocs.CSharp 自身の公開 API を掲載しています。トップの `WorkspaceLoader.LoadAsync` から定義を開くか、`SolutionDocument` の **Uses** から、この型を使う宣言をたどれます。
+
+[生成例の設定](docs/reference/codedocs.json) と [トップページの原稿](docs/reference/overview.md) も参照できます。インストール後、リポジトリのルートで次を実行すると同じ構成で生成できます。
+
+```bash
+dotnet restore CodeDocs.CSharp.sln
+cd docs/reference
+codedocs build
+```
+
+生成先はリポジトリ直下の `artifacts/self-public/html/index.html` です。
+
 ## 必要な環境
 
 - ツールのビルド・実行: .NET 10 SDK
