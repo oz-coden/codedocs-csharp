@@ -1,5 +1,5 @@
 using CodeDocs.Model;
-using static CodeDocs.Rendering.DocumentationContent;
+
 
 namespace CodeDocs.Rendering;
 
@@ -15,7 +15,7 @@ internal sealed record SearchEntry(string Name, string Scope, string Summary, st
         var qualified = type.Namespace.Length == 0 ? type.Name : type.Namespace + "." + type.Name;
         var name = m?.Category == "Constructors" ? type.Name : symbol.Name;
         var args = (m?.Parameters ?? type.DelegateSignature?.Parameters ?? []).Select(p => p.Type.Display).ToArray();
-        return new(name, m == null ? type.Namespace : qualified, Summary(symbol.Documentation), url,
+        return new(name, m == null ? type.Namespace : qualified, DocumentationContent.Summary(symbol.Documentation), url,
             ApiCatalog.Singular(m == null ? type.Kind : ApiCatalog.Category(m)), project.Name, type.Namespace,
             Presentation.Signature(symbol).ReplaceLineEndings(" "), m == null ? "" : name + "(" + string.Join(",", args) + ")",
             m?.ValueType?.Display ?? type.DelegateSignature?.ValueType?.Display ?? "", args,

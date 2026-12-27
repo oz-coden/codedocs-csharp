@@ -30,5 +30,11 @@ jobs:
           test "$(artifacts/tool/codedocs --version | tr -d '\r')" = "CodeDocs.CSharp $version"
       - shell: bash
         run: artifacts/tool/codedocs --version
+      - name: Check packaged CLI and generated site in Chrome
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install playwright==1.56.0
+          python scripts/check_net10.py artifacts/tool/codedocs --browser
       - name: Verify installed tool on a standalone C# 14 project
+        if: runner.os == 'Windows'
         run: python scripts/check_net10.py artifacts/tool/codedocs
