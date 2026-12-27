@@ -296,6 +296,8 @@ public sealed record MemberDocument : SymbolDocument
     public TypeReference? ExtensionTarget { get; init; }
     /// <summary>True for a constructor introduced by the type declaration.</summary>
     public bool IsPrimaryConstructor { get; init; }
+    /// <summary>True for overloads whose short parameter types would be ambiguous within the declaring type.</summary>
+    public bool UsesQualifiedNames { get; init; }
 }
 
 /// <summary>A visible type with merged partial declarations and separate inherited members.</summary>

@@ -6,11 +6,11 @@ using CodeDocs.Model;
 namespace CodeDocs.Rendering;
 
 internal sealed record Target(string Id, string Kind);
-internal sealed record ParameterInfo(string Name, string Type, string Modifier, string? DefaultValue, bool IsOptional, bool IsParams);
+internal sealed record ParameterInfo(string Name, string Type, string FullType, string Modifier, string? DefaultValue, bool IsOptional, bool IsParams);
 internal sealed record Note(string Section, string? Name, string Text);
 internal sealed record IndexItem(string Id, string TypeId, string Type, string ProjectFile, string RawName,
     SearchEntry Search, string Accessibility, string[] Modifiers, ParameterInfo[] Parameters, string[] Constraints,
-    string[] Attributes, Note[] Documentation, Target[] Targets)
+    string[] Attributes, Note[] Documentation, Target[] Targets, Dictionary<string,string> Contract)
 {
     public static IndexItem Create(ProjectDocument project, TypeDocument owner, SymbolDocument symbol)
     {
@@ -23,23 +23,25 @@ internal sealed record IndexItem(string Id, string TypeId, string Type, string P
             .Concat(symbol.Documentation.References.Values.Select(id => new Target(id, "Documentation")))
             .Concat(symbol.Declaration.Where(p => p.TargetId != null).Select(p => new Target(p.TargetId!, "Declaration")))
             .Where(r => r.Id != symbol.Id).Distinct().OrderBy(r => r.Id, StringComparer.Ordinal).ThenBy(r => r.Kind, StringComparer.Ordinal);
+        var (contract, attributes) = ApiContract.Create(symbol);
         return new(symbol.Id, owner.Id, SearchEntry.Qualified(owner), project.File, symbol.Name,
             SearchEntry.Create(project, owner, symbol), symbol.Accessibility, symbol.Modifiers.ToArray(),
-            member?.Parameters.Select(p => new ParameterInfo(p.Name, p.Type.Display, p.RefKind, p.DefaultValue, p.IsOptional, p.IsParams)).ToArray() ?? [],
+            member?.Parameters.Select(p => new ParameterInfo(p.Name, p.Type.Display, ApiContract.TypeName(p.Type), p.RefKind, p.DefaultValue, p.IsOptional, p.IsParams)).ToArray() ?? [],
             (member?.ExtensionTypeParameters ?? []).Concat(symbol.GenericParameters).SelectMany(g => g.ConstraintItems.Select(c => g.Name + " : " + c)).ToArray(),
-            symbol.Attributes.Select(a => a.Target + ": " + a.Display).ToArray(), notes, targets.ToArray());
+            attributes, notes, targets.ToArray(), contract);
     }
 }
 
 internal sealed record SavedIndex(int IndexVersion, string Input, string State, string? Visibility,
     string? Framework, string? Configuration, string Producer, IndexItem[] Items)
 {
+    internal const int CurrentVersion = 2;
     internal static SavedIndex Create(SolutionDocument doc)
     {
         var projects = doc.Projects.ToDictionary(p => p.Id, StringComparer.Ordinal);
         var items = doc.Types.SelectMany(t => Presentation.MemberGroups(t).SelectMany(g => g.Members)
             .Cast<SymbolDocument>().Prepend(t).Select(s => IndexItem.Create(projects[t.ProjectId], t, s))).ToArray();
-        return new(1, doc.Input, doc.State.ToString(), doc.Visibility?.ToString(), doc.Framework, doc.Configuration, doc.ToolVersion, items);
+        return new(CurrentVersion, doc.Input, doc.State.ToString(), doc.Visibility?.ToString(), doc.Framework, doc.Configuration, doc.ToolVersion, items);
     }
 }
 
@@ -76,7 +78,8 @@ internal static class SnapshotStore
             {
                 using var stream = new BrotliStream(file, CompressionMode.Decompress);
                 var saved = JsonSerializer.Deserialize<SavedIndex>(stream, Json);
-                if (saved is not { IndexVersion: 1, Items: not null }) throw new QueryException("Unsupported snapshot index.");
+                if (saved is not { IndexVersion: SavedIndex.CurrentVersion, Items: not null })
+                    throw new QueryException("Unsupported snapshot index. Rebuild the HTML with this version or open api.json.");
                 return saved;
             }
             using var value = JsonDocument.Parse(file);

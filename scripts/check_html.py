@@ -20,6 +20,17 @@ def check(root, cases):
         page.add_init_script("""Object.defineProperty(navigator, "clipboard", {
             value: {writeText: async text => { window.lastCopy = text; }}
         })""")
+        page.goto(url("Gateway"))
+        copies = []
+        for button in page.locator("article").filter(has_text="Take(").locator(".copy-md").all():
+            button.click()
+            copies.append(page.evaluate("window.lastCopy"))
+        assert len(copies) == 2 and all(text.count("Accepts tokens from either side.") == 1 for text in copies), copies
+        assert {next(line for line in text.splitlines() if "Take(" in line) for text in copies} == {
+            "public void Take(East.Token token)", "public void Take(West.Token token)"}
+        page.locator("h1 .copy-md").click()
+        copied = page.evaluate("window.lastCopy")
+        assert copied.count("Accepts tokens from either side.") == 1 and "East.Token" in copied and "West.Token" in copied
         page.goto(url("Book"))
         expect(page.locator("html")).to_have_attribute("data-density", "compact")
         assert not page.evaluate("!!window.CODEDOCS_SEARCH")

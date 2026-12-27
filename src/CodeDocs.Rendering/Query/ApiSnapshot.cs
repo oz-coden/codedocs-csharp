@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using CodeDocs.Model;
 
 namespace CodeDocs.Rendering;
@@ -21,7 +22,7 @@ public sealed class ApiSnapshot
     private ApiSnapshot(SavedIndex data)
     {
         if (data.State is not ("Success" or "Partial") || data.Items.Any(i => i is null || string.IsNullOrEmpty(i.Id) ||
-                i.TypeId == null || i.Search?.Name == null || i.Search.Summary == null || i.Targets == null || i.Documentation == null ||
+                i.TypeId == null || i.Search?.Name == null || i.Search.Summary == null || i.Contract == null || i.Targets == null || i.Documentation == null ||
                 i.Targets.Any(r => r?.Id == null)))
             throw new QueryException("Invalid snapshot data.");
         this.data = data;
@@ -55,12 +56,16 @@ public sealed class ApiSnapshot
     }
 
     private static bool Include(IndexItem item, bool? mode) => mode is null || item.Search.Implicit == mode;
-    private static object Brief(IndexItem item) => new
+    private sealed record SymbolBrief(string Id, string TypeId, string Type, string Project, string Name, string RawName,
+        string Kind, string Signature, string Summary, bool? IsImplicitlyDeclared, bool? Generated)
     {
-        item.Id, item.TypeId, item.Type, project = item.ProjectFile, item.Search.Name, item.RawName,
-        item.Search.Kind, item.Search.Signature, item.Search.Summary, isImplicitlyDeclared = item.Search.Implicit,
-        item.Search.Generated
-    };
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string,string?>? Contract { get; init; }
+    }
+
+    private static SymbolBrief Brief(IndexItem item) => new(item.Id, item.TypeId, item.Type, item.ProjectFile,
+        item.Search.Name, item.RawName, item.Search.Kind, item.Search.Signature, item.Search.Summary,
+        item.Search.Implicit, item.Search.Generated);
     private static string Line(IndexItem item) => item.Search.Signature + (item.Search.HasSummary ? " // " + item.Search.Summary : "")
         + "\n  " + item.Id;
     private QueryPage Page<T>(string command, IEnumerable<T> source, int offset, int limit, Func<T,object> project, Func<T,string> format,
@@ -158,19 +163,17 @@ public sealed class ApiSnapshot
         return page with { Text = report.ToString() };
     }
 
-    /// <summary>Compare IDs and declaration signatures with a newer snapshot. This does not classify binary compatibility.</summary>
+    /// <summary>Compare declaration IDs and their API contracts. This does not classify binary compatibility.</summary>
     public QueryPage Diff(ApiSnapshot newer, int offset = 0, int limit = 20, bool? implicitMembers = null)
     {
-        var changes = byId.Keys.Union(newer.byId.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal).Select(id =>
+        var changes = SnapshotDiff.Compare(byId, newer.byId).Where(x => Include(x.After ?? x.Before!, implicitMembers));
+        static SymbolBrief? Side(IndexItem? item, string[] fields) => item == null ? null : Brief(item) with
         {
-            var a = byId.GetValueOrDefault(id);
-            var b = newer.byId.GetValueOrDefault(id);
-            return (Id:id, Before:a, After:b, Change:a == null ? "added" : b == null ? "removed" :
-                a.Search.Signature != b.Search.Signature || !a.Attributes.SequenceEqual(b.Attributes) ? "changed" : "same");
-        }).Where(x => x.Change != "same" && Include(x.After ?? x.Before!,implicitMembers));
-        return Page("diff",changes,offset,limit, x => new { x.Id, x.Change, before = x.Before == null ? null : Brief(x.Before),
-                after = x.After == null ? null : Brief(x.After) },
-            x => $"{x.Change} {x.Id}\n  {x.Before?.Search.Signature} → {x.After?.Search.Signature}",
+            Contract = fields.Length == 0 ? null : fields.ToDictionary(key => key, key => item.Contract.GetValueOrDefault(key), StringComparer.Ordinal)
+        };
+        return Page("diff", changes, offset, limit,
+            x => new { x.Id, x.Change, before = Side(x.Before, x.Fields), after = Side(x.After, x.Fields) },
+            x => x.Text(),
             new { newer = newer.data.Input, newerVisibility = newer.data.Visibility, newerFramework = newer.data.Framework,
                 newerConfiguration = newer.data.Configuration }, partialComparison:newer.Incomplete);
     }

@@ -122,9 +122,13 @@ codedocs diff docs/previous docs/api --json
 | `show DIR ID` | 指定した宣言の引数・戻り値・制約・属性・XMLコメント・参照先。メンバには所属型とその説明、型にはメンバ一覧を添える |
 | `uses DIR ID` | 参照する宣言を1件ずつ、参照理由とともに返す。メソッド本体は解析対象外 |
 | `coverage DIR [--missing]` | 種別ごとの summary 記述数と総数。`--missing` で未記載の宣言を全件列挙。既定で暗黙生成を除外 |
-| `diff OLD NEW` | ID の追加・削除、シグネチャとシンボル属性の表示上の変化。同じ可視性・構成の出力で比較する |
+| `diff OLD NEW` | ID の追加・削除と、型・引数・制約・属性などの変更を項目別に表示。同じ可視性・構成の出力で比較する |
 
-`DIR` には生成ルート、`api.json` または `assets/lookup.json.br` を指定できます。通常は生成ルートを指定してください。JSON形式を指定するとそのデータを使います。JSONを含まない検索対応HTMLは、CLI用の圧縮索引も生成します。設定の `html.snapshot` を false にすると圧縮索引を省略します。古い出力では `schemaVersion: 1` の `api.json` を使えます。記録されていない完全修飾名などは再生成が必要です。
+`DIR` には生成ルート、`api.json` または `assets/lookup.json.br` を指定できます。通常は生成ルートを指定してください。JSON形式を指定するとそのデータを使います。JSONを含まない検索対応HTMLは、CLI用の圧縮索引も生成します。設定の `html.snapshot` を false にすると圧縮索引を省略します。旧形式の圧縮索引には比較に必要な属性がないため、HTML を再生成するか、保存済みの `schemaVersion: 1` の `api.json` を指定してください。記録されていない完全修飾名などは再生成が必要です。
+
+同じ型に `Take(East.Token)` と `Take(West.Token)` がある場合、検索結果や Markdown コピーでは名前空間付きで表示します。引数型は `param:Token` で両方、`param:East.Token` で片方を検索できます。partial 宣言に複数の XML 要約があるときは空白だけのものを除き、同じ内容は 1 回だけ載せます。
+
+`diff` は表示文字列から独立して比較します。たとえば `Read()` の戻り値が `East.Token` から `West.Token` に変わると、`valueType` に両方の型名が出ます。引数やアクセサの属性も付与先ごとに比較し、`--json` では `before.contract` と `after.contract` に変化した項目だけを返します。XML の文章や宣言ファイルの移動だけでは変更になりません。バイナリ互換性の判定は行いません。
 
 メソッドの利用条件が型に書かれている場合は、`show` や MCP の `show` で所属型の説明も確認できます。HTML の「Copy Markdown」は表示中のメンバを、「MD」は選んだメンバだけをコピーします。どちらにも型の宣言と説明が 1 回入ります。
 

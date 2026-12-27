@@ -6,6 +6,8 @@
   ["name:/^find$/i (returns:string OR returns:int)", ["Find", "Find"]],
   ["kind:property documented:true", ["Title"]],
   ["kind:method documented:false name:Find", ["Find", "Find"]],
+  ["kind:method param:West.Token", ["Take"]],
+  ["kind:class documented:true name:Gateway", ["Gateway"]],
   ["Find(int)", ["Find"]],
   ["summary:\"display label\"", ["Title"]],
   ["kind:property returns:Other", ["Related"]],

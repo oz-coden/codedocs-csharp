@@ -23,6 +23,8 @@
 
 `types[].id` と `members[].id` はプロジェクトとオーバーロードを区別する。ID は分解せずそのまま次の要求に渡す。名前、プロジェクトパス、シグネチャなどが変わると ID も変わり得る。`anchor` は HTML 内の参照に使う。`declaration` の各要素の `text` を順に連結すれば表示用の宣言を復元できる。外部型などで `targetId` が null でも表示文字列は利用できる。
 
+メンバの任意フィールド `usesQualifiedNames` は、同じ型内のオーバーロードを区別するために宣言を名前空間で修飾した場合に true となる。これにより同じ API の表示が変わっても ID は変わらない。既存 HTML の表示更新には再生成が必要になる。
+
 `documentation.rawXml` はコンパイラが提供した XML、`xml` は展開後の XML。`sections` は展開後の構造を持つ。説明のない宣言の summary は空として扱う。浮動小数点の特殊値は文字列で表現する。
 
 ## コマンド応答
@@ -41,5 +43,11 @@
 メンバの `show` では `detail.declaringType` が所属型の検索結果を持ち、型自身の照会では null になる。`inspect` の各メンバには `declaringTypeSummary`、型には同じキーで null を返す。宣言自身の `summary` は所属型の説明と区別する。
 
 `coverage --missing` は `detail.missing` に検索結果と同じ形式で未記載の宣言を列挙する。該当する宣言がない場合は空配列になる。オプションを省略した場合、このキーを出力しない。`total` は種別ごとの集計行数を表す。これらの追加フィールドは v1 の旧出力には含まれない。
+
+メンバの `show` の `parameters[].fullType` は完全修飾型名を保持する。引数・型パラメータ・アクセサの属性は、たとえば `parameter[0].symbol` のような付与先を添えて `detail.attributes` に並ぶ。添字は 0 から数える。
+
+`diff` の `changed` 行の `before.contract` と `after.contract` は同じキー集合を持ち、変更された項目のみを含む。値は文字列で、片側にない項目は null になる。たとえば戻り値・宣言型は `valueType`、先頭の引数に付いた属性は `parameter[0].attribute.symbol[0]`、getter に付いた属性は `accessor.PropertyGet.attribute.symbol[0]` に現れる。属性は付与先ごとに型名と引数を正規化して比較する。これらの項目は表示・診断用で、属性の添字は永続 ID ではない。`added` と `removed` の行には差分項目を付けない。
+
+圧縮索引 `assets/lookup.json.br` は HTML 用の内部形式で、公開 JSON の版とは独立している。索引 v2 は比較に必要な宣言情報を保持する。v1 の圧縮索引は HTML の再生成が必要となる。公開形式の `api.json` からは読み込み時に索引を再構成する。
 
 失敗時は CLI の終了コードと標準エラー、MCP のエラー応答を確認する。部分解析では終了コード 2 と有効な JSON を同時に返す場合がある。

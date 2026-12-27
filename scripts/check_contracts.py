@@ -58,11 +58,15 @@ def check(tool, root):
     assert not replies.is_valid({**report, "detail": {**report["detail"], "missing": [{}]}})
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "changed.json"
-        symbol["declaration"][0]["text"] += " "
+        symbol["accessibility"] = "internal" if symbol["accessibility"] == "public" else "public"
         model["state"] = "Partial"
         path.write_text(json.dumps(model), encoding="utf-8")
         diff = run("diff", root, path, code=2)
         assert diff["state"] == "Partial" and diff["results"][0]["change"] == "changed"
+        delta, = diff["results"]
+        assert delta["before"]["contract"]["accessibility"] != delta["after"]["contract"]["accessibility"]
+        delta["after"]["contract"] = {"accessibility": 1}
+        assert not replies.is_valid(diff)
     print("PASS: v1 snapshot, all CLI response shapes and negative validation cases.")
 
 

@@ -11,7 +11,11 @@ internal static class DocumentationContent
     internal static string NamespaceName(string ns) => ns.Length == 0 ? "(global namespace)" : ns;
     public static string Summary(DocumentationComment comment)
     {
-        return Regex.Replace(string.Concat(Parse(comment)?.Element("summary")?.Nodes().Select(SummaryText) ?? []), @"\s+", " ").Trim();
+        // Roslyn merges XML from partial declarations into a sequence of sibling summaries.
+        var summaries = Parse(comment)?.Elements("summary") ?? [];
+        return string.Join(" ", summaries.Select(element =>
+                Regex.Replace(SummaryText(element), @"\s+", " ").Trim())
+            .Where(text => text.Length != 0).Distinct(StringComparer.Ordinal));
     }
 
     internal static string SummaryText(XNode node)

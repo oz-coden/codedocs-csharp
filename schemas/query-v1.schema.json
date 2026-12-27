@@ -30,7 +30,12 @@
         "signature": {"type": "string"},
         "summary": {"type": "string"},
         "isImplicitlyDeclared": {"type": "boolean"},
-        "generated": {"type": "boolean"}
+        "generated": {"type": "boolean"},
+        "contract": {
+          "type": "object",
+          "description": "Changed contract fields on this side of a diff. Null indicates an absent field.",
+          "additionalProperties": {"type": ["string", "null"]}
+        }
       }
     },
     "inspectSymbol": {
@@ -61,6 +66,7 @@
       "properties": {
         "name": {"type": "string"},
         "type": {"type": "string"},
+        "fullType": {"type": "string"},
         "modifier": {"type": "string"},
         "defaultValue": {"type": ["string", "null"]},
         "isOptional": {"type": "boolean"},
