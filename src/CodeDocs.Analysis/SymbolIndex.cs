@@ -8,12 +8,18 @@ internal sealed class SymbolIndex(List<DiagnosticDocument> diagnostics)
     private readonly Dictionary<(AssemblyIdentity, string), List<(Compilation Compilation, string Id)>> entries = [];
     private readonly HashSet<string> warned = new(StringComparer.Ordinal);
 
-    internal void Register(Compilation compilation, ISymbol symbol, string id)
+    internal static string ProjectId(CompilationUnit unit) => unit.File + "|" + unit.Name;
+    private static string Id(CompilationUnit unit, string docId) => ProjectId(unit) + "::" + docId;
+    internal static string Id(CompilationUnit unit, ISymbol symbol) =>
+        Id(unit, symbol.GetDocumentationCommentId() ?? symbol.Kind + ":" + symbol.ToDisplayString());
+
+    internal void Register(CompilationUnit unit, ISymbol symbol)
     {
         if (symbol.GetDocumentationCommentId() is not { } docId) return;
+        var compilation = unit.Compilation;
         var key = (compilation.Assembly.Identity, docId);
         if (!entries.TryGetValue(key, out var values)) entries[key] = values = [];
-        values.Add((compilation, id));
+        values.Add((compilation, Id(unit, docId)));
     }
 
     internal string? Resolve(Compilation source, ISymbol? symbol)

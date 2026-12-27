@@ -128,7 +128,7 @@ codedocs diff docs/previous docs/api --json
 
 同じ型に `Take(East.Token)` と `Take(West.Token)` がある場合、検索結果や Markdown コピーでは名前空間付きで表示します。引数型は `param:Token` で両方、`param:East.Token` で片方を検索できます。partial 宣言に複数の XML 要約があるときは空白だけのものを除き、同じ内容は 1 回だけ載せます。
 
-`diff` は表示文字列から独立して比較します。たとえば `Read()` の戻り値が `East.Token` から `West.Token` に変わると、`valueType` に両方の型名が出ます。引数やアクセサの属性も付与先ごとに比較し、`--json` では `before.contract` と `after.contract` に変化した項目だけを返します。XML の文章や宣言ファイルの移動だけでは変更になりません。バイナリ互換性の判定は行いません。
+`diff` は表示文字列から独立して比較します。たとえば `Read()` の戻り値が `East.Token` から `West.Token` に変わると、`valueType` に両方の型名が出ます。列挙型の基底型は両方のスナップショットに記録がある場合に比較します。引数やアクセサの属性も付与先ごとに比較し、`--json` では `before.contract` と `after.contract` に変化した項目だけを返します。XML の文章や宣言ファイルの移動だけでは変更になりません。バイナリ互換性の判定は行いません。
 
 メソッドの利用条件が型に書かれている場合は、`show` や MCP の `show` で所属型の説明も確認できます。HTML の「Copy Markdown」は表示中のメンバを、「MD」は選んだメンバだけをコピーします。どちらにも型の宣言と説明が 1 回入ります。
 

@@ -288,6 +288,7 @@
         "kind": {"type": "string"},
         "containingTypeId": {"type": ["string", "null"]},
         "baseType": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "enumUnderlyingType": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
         "interfaces": {"type": "array", "items": {"$ref": "#/$defs/TypeReference"}},
         "members": {"type": "array", "items": {"$ref": "#/$defs/MemberDocument"}},
         "inheritedMembers": {"type": "array", "items": {"$ref": "#/$defs/InheritedMemberDocument"}},

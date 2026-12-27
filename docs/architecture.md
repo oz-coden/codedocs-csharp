@@ -10,6 +10,12 @@ CodeDocs.CSharp documents compiler facts without inferring behavior. Its outputs
 - **CodeDocs.Cli**: validates arguments/configuration, orchestrates loading and rendering, applies incomplete-output policy, and commits output transactions.
 - **CodeDocs.Tests**: executable regression suite using real Roslyn compilations and MSBuild integration fixtures.
 
+## Reading compiler symbols
+
+`SymbolAnalyzer` registers visible declarations across the solution before resolving references. A `SymbolReader` belongs to one compilation and owns its XML and attribute readers. Project selection never mutates another reader's context.
+
+`CSharpDeclarations` builds linked signature tokens and formats accessors. `SymbolRelationships` takes the bound parameters, attributes, generic constraints and delegate signature already collected for each declaration. Attribute references have one collection path, even when a declaration exposes several attribute targets.
+
 ## Symbol identity and references
 
 A symbol ID combines a project key (relative project path and workspace project name) with the XML Documentation ID. The project key distinguishes identical fully qualified names in different projects or workspace target variants. Overload parameter signatures are part of Documentation IDs. IDs are hashed with SHA-256 for deterministic filenames and explicit anchors; display names do not determine URLs.
@@ -26,7 +32,7 @@ Shared presentation code provides symbol-to-page ownership, stable type ordering
 
 ## Snapshot queries
 
-SearchEntry projects declarations into searchable fields. SymbolKinds decodes the persisted v1 categories for queries and UI behavior. HtmlEntry adds a URL for the web index only. DeclarationReferences enumerates structural references, including type components. ApiSnapshot adds reference reasons from declaration tokens and XML, deduplicates referencing declarations, and builds a reverse lookup on load.
+SearchEntry projects declarations into searchable fields. SymbolKinds decodes the persisted v1 categories for queries and UI behavior. HtmlEntry adds a URL for the web index only. Presentation.Declarations supplies the stable traversal order for all three indexes. The HTML Uses pages list structural relationships, including nested types. DeclarationReferences.ForQuery combines those relationships with declaration tokens and XML references for both live inspection and offline queries. ApiSnapshot builds the reverse lookup on load.
 
 OverloadNames compares visible call shapes within a declaring type and asks Roslyn for qualified display parts only where short names collide. IDs still come from the symbol index. A single summary extractor merges nonempty sibling XML summaries for search, coverage and member context.
 
@@ -72,7 +78,7 @@ The rename sequence is recoverable for ordinary I/O failures; it is not a filesy
 
 Extension blocks contribute their declared members to the enclosing static class. Receiver parameters and block constraints stay separate from callable parameters. The analysis layer removes compiler grouping types and implementation methods before indexing. Classic extension methods keep their original first parameter.
 
-The [snapshot](../schemas/api-v1.schema.json) and [query](../schemas/query-v1.schema.json) contracts are independently versioned. `JsonRenderer` projects the root and selects nested fields explicitly for `schemaVersion: 1`. Source locations contain only file, line and generated status. `toolVersion` identifies the producer. The output directory marker has an independent required `markerVersion` of 1.
+The [snapshot](../schemas/api-v1.schema.json) and [query](../schemas/query-v1.schema.json) contracts are independently versioned. `JsonRenderer` projects the root explicitly. It reads the embedded v1 schema once to select the properties of nested model objects. Each exported record uses its type name as its `$defs` key. A mismatch between the schema and available properties fails serialization before publication. Source locations contain only file, line and generated status. `toolVersion` identifies the producer. The output directory marker has an independent required `markerVersion` of 1.
 
 ## Structured values and XML inheritance
 
@@ -92,6 +98,6 @@ For pushes to main, the Pages workflow calls the CI, self-documentation, browser
 
 ## Resolution and build boundaries
 
-Each Analyze call creates a fresh session. SymbolIndex uses the assembly identity and documentation ID to locate candidates, then checks the owning compilation for project references. Ambiguous metadata references remain unlinked with CDREF001. Ambiguous documentation IDs generate CDREF002 and remain unresolved. VisibilityPolicy checks enclosing types and explicit interface contracts. File-local types are included only in all mode.
+Each Analyze call creates a fresh symbol index and diagnostic collection. SymbolIndex uses the assembly identity and documentation ID to locate candidates, then checks the owning compilation for project references. Ambiguous metadata references remain unlinked with CDREF001. Ambiguous documentation IDs generate CDREF002 and remain unresolved. VisibilityPolicy checks enclosing types and explicit interface contracts. File-local types are included only in all mode.
 
 SiteRenderer registers each format with its entry point. OutputTransaction validates the returned paths before committing the snapshot. Directory.Build.props defines the product version. The CLI, analysis metadata, marker and package derive it from the same build.

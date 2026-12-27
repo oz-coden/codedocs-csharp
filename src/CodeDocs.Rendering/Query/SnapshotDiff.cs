@@ -16,9 +16,7 @@ internal sealed record SnapshotDiff(string Id, string Change, IndexItem? Before,
                 continue;
             }
 
-            var fields = a.Contract.Keys.Union(b.Contract.Keys, StringComparer.Ordinal)
-                .Where(key => a.Contract.GetValueOrDefault(key) != b.Contract.GetValueOrDefault(key))
-                .Order(StringComparer.Ordinal).ToArray();
+            var fields = ApiContract.ChangedFields(a.Contract, b.Contract);
             if (fields.Length != 0) yield return new(id, "changed", a, b, fields);
         }
     }
