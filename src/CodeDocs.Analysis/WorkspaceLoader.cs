@@ -64,4 +64,7 @@ public static class WorkspaceLoader
 }
 
 /// <summary>A Roslyn compilation with its workspace name and root-relative project path.</summary>
+/// <param name="Name">Project name as reported by the workspace.</param>
+/// <param name="File">Project path relative to the input directory.</param>
+/// <param name="Compilation">Compilation evaluated with the selected references and build properties.</param>
 public sealed record CompilationUnit(string Name, string File, Compilation Compilation);

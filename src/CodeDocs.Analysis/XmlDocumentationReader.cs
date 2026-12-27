@@ -5,6 +5,7 @@ using System.Xml.Linq;
 using System.Xml.XPath;
 using CodeDocs.Model;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CodeDocs.Analysis;
 
@@ -13,12 +14,21 @@ internal sealed class XmlDocumentationReader(Compilation compilation, Func<ISymb
     public DocumentationComment Read(ISymbol symbol)
     {
         var raw = symbol.GetDocumentationCommentXml(CultureInfo.InvariantCulture, expandIncludes: false) ?? "";
-        if (raw.Length == 0) return new("", "", new SortedDictionary<string, string>(StringComparer.Ordinal));
         var inheritances = new List<DocumentationInheritance>();
         try
         {
-            var xml = Parse(symbol.GetDocumentationCommentXml(CultureInfo.InvariantCulture, expandIncludes: true) ?? raw);
-            Expand(symbol, xml, new HashSet<ISymbol>(SymbolEqualityComparer.Default), inheritances);
+            XElement xml;
+            if (raw.Length == 0)
+            {
+                var summary = RecordParameter(symbol, inheritances);
+                if (summary == null) return new("", "", new SortedDictionary<string, string>(StringComparer.Ordinal));
+                xml = new XElement("member", new XAttribute("name", symbol.GetDocumentationCommentId() ?? ""), summary);
+            }
+            else
+            {
+                xml = Parse(symbol.GetDocumentationCommentXml(CultureInfo.InvariantCulture, expandIncludes: true) ?? raw);
+                Expand(symbol, xml, new HashSet<ISymbol>(SymbolEqualityComparer.Default), inheritances);
+            }
             var references = new SortedDictionary<string, string>(StringComparer.Ordinal);
             foreach (var cref in xml.DescendantsAndSelf().Attributes("cref").Select(a => a.Value).Distinct())
                 if (resolve(Reference(cref)) is { } id) references[cref] = id;
@@ -34,6 +44,22 @@ internal sealed class XmlDocumentationReader(Compilation compilation, Func<ISymb
             Warn("XMLDOC", symbol, e.Message);
             return new(raw, "", new SortedDictionary<string, string>(StringComparer.Ordinal)) { Inheritances = inheritances };
         }
+    }
+
+    // A record parameter and its positional property share a declaration.
+    // Never transfer text by name to an independently declared property.
+    private XElement? RecordParameter(ISymbol symbol, List<DocumentationInheritance> origins)
+    {
+        if (symbol is not IPropertySymbol { ContainingType: { IsRecord: true } owner } ||
+            !symbol.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is ParameterSyntax
+                { Parent.Parent: RecordDeclarationSyntax })) return null;
+        var source = Read(owner);
+        if (source.Xml.Length == 0) return null;
+        var parameters = Parse(source.Xml).Elements("param")
+            .Where(p => (string?)p.Attribute("name") == symbol.Name).Take(2).ToArray();
+        if (parameters.Length != 1 || !parameters[0].Nodes().Any()) return null;
+        origins.Add(new(resolve(owner), owner.GetDocumentationCommentId(), $"param[@name='{symbol.Name}']", "RecordParameter"));
+        return new XElement("summary", parameters[0].Nodes());
     }
 
     private ISymbol? Reference(string cref)

@@ -7,6 +7,8 @@ namespace CodeDocs.Cli;
 /// <summary>Reports an invalid argument or configuration value to the CLI.</summary>
 public sealed class ArgumentExceptionWithUsage(string message) : Exception(message);
 /// <summary>A resolved build plan with an optional live inspection query.</summary>
+/// <param name="Options">Resolved input, output and analysis settings.</param>
+/// <param name="Query">Filters for live inspection, or null for a documentation build.</param>
 public sealed record Command(BuildOptions Options, CodeDocs.Rendering.OutlineQuery? Query);
 /// <summary>Combines built-in defaults, codedocs.json and explicit command-line overrides.</summary>
 public static class Configuration

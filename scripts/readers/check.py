@@ -2,7 +2,8 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import re
+import subprocess
+import time
 import sys
 import threading
 
@@ -12,7 +13,7 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 
 
-def exercise(driver, base, speech):
+def exercise(driver, base, with_reader):
     print(driver.capabilities["browserName"], driver.capabilities["browserVersion"], flush=True)
     wait = WebDriverWait(driver, 15)
     driver.get(base + "index.html")
@@ -20,28 +21,31 @@ def exercise(driver, base, speech):
     box = find("#search")
     assert box.get_attribute("role") == "combobox"
     assert box.get_attribute("aria-expanded") == "false"
+    if with_reader:
+        # Give the browser window AT-SPI focus before traversing the page.
+        time.sleep(2)
+        subprocess.run(["xdotool", "key", "ctrl+l"], check=True)
+        time.sleep(1)
+        subprocess.run(["xdotool", "key", "Escape"], check=True)
     box.click()
-    if speech:
-        def heard(pattern):
-            for line in speech.read_text(errors="replace").splitlines():
-                if "SPEECH OUTPUT" in line and re.search(pattern, line, re.I):
-                    print(line[:220], flush=True)
-                    return True
-            return False
-        wait.until(lambda d: heard("Search API"))
+    if with_reader:
+        time.sleep(2)
     box.send_keys("BaseService")
     wait.until(lambda d: box.get_attribute("aria-expanded") == "true")
     assert "BaseService" in find("#suggestions strong").text
-    if speech:
-        wait.until(lambda d: heard("results? available"))
+    if with_reader:
+        time.sleep(2)
     box.send_keys(Keys.ARROW_DOWN)
     wait.until(lambda d: box.get_attribute("aria-activedescendant"))
     assert find("#suggestions [aria-selected=true]").get_attribute("id") == box.get_attribute("aria-activedescendant")
+    if with_reader:
+        time.sleep(1)
     box.send_keys(Keys.ENTER)
     wait.until(lambda d: "/types/" in d.current_url)
-    assert "BaseService" in find("main h1").text
+    wait.until(lambda d: d.execute_script(
+        "return document.querySelector('main h1')?.textContent.includes('BaseService') && !!document.querySelector('#filter')"))
     find("#filter").send_keys("Start")
-    wait.until(lambda d: len([a for a in d.find_elements(By.CSS_SELECTOR, "article") if a.is_displayed()]) == 1)
+    wait.until(lambda d: len(d.find_elements(By.CSS_SELECTOR, "article:not([hidden])")) == 1)
     assert "Start" in find("article:not([hidden])").text
     driver.get(base + "search.html?q=kind%3Amethod+name%3A%2F%5EStop%24%2F")
     wait.until(lambda d: "Stop" in find("#matches").text)
@@ -61,5 +65,5 @@ if __name__ == "__main__":
             browser = webdriver.Firefox(options=options)
         with browser as driver:
             exercise(driver, f"http://127.0.0.1:{server.server_port}/",
-                     Path(sys.argv[2]) if len(sys.argv) > 2 else None)
+                     "--orca" in sys.argv)
         server.shutdown()

@@ -30,6 +30,7 @@ internal sealed class Suite
         Directory.CreateDirectory(scratch);
         var tests = new List<(string, Func<Task>)>
         {
+            ("Positional record documentation", () => Sync(PositionalDocumentation)),
             ("C# semantic declarations", () => Sync(Semantics)), ("Effective visibility", () => Sync(VisibilityRules)),
             ("Stable identity and internal references", () => Sync(Identities)), ("XML documentation and escaping", () => Sync(Documentation)),
             ("Deterministic renderers and link integrity", () => Sync(Renderers)), ("Snapshot transactions and path guards", () => Sync(Transactions)),
@@ -56,6 +57,27 @@ internal sealed class Suite
         Environment.ExitCode = failed == 0 ? 0 : 1;
     }
     private static Task Sync(Action a) { a(); return Task.CompletedTask; }
+    private void PositionalDocumentation()
+    {
+        var doc = Analyze("""
+            public class Target {}
+            /// <summary>Record test</summary>
+            /// <param name="Item">Use <see cref="Target"/> here.</param>
+            /// <param name="Code">Constructor only.</param>
+            public record ItemRecord(Target Item, int Code, int Unspecified)
+            {
+                /// <summary>Explicit property.</summary>
+                public int Code { get; init; } = Code;
+            }
+            """);
+        var members = doc.Types.Single(t => t.Name == "ItemRecord").Members;
+        var item = members.Single(m => m.Name == "Item").Documentation;
+        Check(item.Xml.Contains("<summary>Use ") && item.References.ContainsKey("T:Target"), item.Xml);
+        Check(item.RawXml.Length == 0 && item.Inheritances.Single().Status == "RecordParameter", "Missing documentation source");
+        Check(members.Single(m => m.Name == "Unspecified").Documentation.Xml == "", "Invented record summary");
+        Check(members.Single(m => m.Name == "Code").Documentation.Xml.Contains("Explicit property."), "Overrode property XML");
+    }
+
     private void Semantics()
     {
         var doc = Example();

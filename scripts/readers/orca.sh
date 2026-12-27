@@ -9,12 +9,19 @@ openbox >/dev/null 2>&1 &
 gsettings set org.gnome.desktop.interface toolkit-accessibility true
 gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true
 orca --version
-orca --replace --no-setup --user-prefs="$profile" --debug-file="$profile/speech.log" >"$profile/startup" 2>&1 &
+PYTHONUNBUFFERED=1 orca --replace --no-setup --user-prefs="$profile" --debug-file="$profile/speech.log" >"$profile/startup" 2>&1 &
 reader=$!
 sleep 4
 if ! kill -0 "$reader"; then tail -25 "$profile/startup"; exit 1; fi
-python scripts/readers/check.py site "$profile/speech.log" || {
-  tail -20 "$profile/startup"
-  grep -iE 'SPEECH OUTPUT|Search API|Traceback' "$profile/speech.log" | tail -14 | cut -c1-200
-  exit 1
-}
+python scripts/readers/check.py site --orca
+# Read the complete trace after shutdown. Orca buffers file output.
+kill -INT "$reader"
+for attempt in {1..10}; do
+  kill -0 "$reader" 2>/dev/null || break
+  sleep 1
+done
+trace="$profile/speech.log"
+grep -i 'SPEECH OUTPUT' "$trace" | cut -c1-150 | tail -40
+grep -iE 'SPEECH OUTPUT.*Search A ?P ?I' "$trace" >/dev/null
+grep -iE 'SPEECH OUTPUT.*results? available' "$trace" >/dev/null
+echo 'PASS: Orca announced the search field and the result count.'

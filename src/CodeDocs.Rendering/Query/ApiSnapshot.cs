@@ -5,6 +5,9 @@ using CodeDocs.Model;
 namespace CodeDocs.Rendering;
 
 /// <summary>A page from a stored snapshot. Total is the number of matches before paging.</summary>
+/// <param name="Text">Human-readable output for the selected page.</param>
+/// <param name="Json">JSON response including snapshot metadata and result rows.</param>
+/// <param name="Total">Matching results before offset and limit are applied.</param>
 public sealed record QueryPage(string Text, string Json, int Total);
 
 /// <summary>Read-only, offline access to one saved API. Opening a snapshot never invokes MSBuild.</summary>
