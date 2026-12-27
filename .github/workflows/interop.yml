@@ -1,12 +1,15 @@
 name: Interoperability
 on:
+  workflow_call:
   workflow_dispatch:
   push:
+    branches-ignore: [main]
     paths:
       - '.github/workflows/interop.yml'
       - 'scripts/interop/**'
   pull_request:
     paths:
+      - '.github/workflows/pages.yml'
       - 'src/**'
       - '.github/workflows/interop.yml'
       - 'scripts/interop/**'

@@ -82,6 +82,10 @@ The executable test suite covers semantic extraction, independent renderer entry
 
 CI runs the complete test suite on Linux and Windows. The self-documentation workflow also installs the packaged CLI, documents the solution with all/public visibility, checks links and search coverage, and compares two independent generations byte for byte within each environment.
 
+The `public-reference-html` artifact contains only the HTML directory of the public build. Before packaging, the workflow checks the file list and the search, preview and explorer indexes against the public model. Chrome serves as a client of a local HTTP server mounted under `/codedocs-csharp/` to test relative URLs, lazy-loaded assets and member links. The separate diagnostic archives contain both visibility modes and must not be deployed as a website.
+
+For pushes to main, the Pages workflow calls the CI, self-documentation, browser and interoperability workflows at the same revision. Only the deployment job receives Pages write and OIDC permissions. It waits for all four checks, skips superseded revisions and deploys the verified HTML directory from the Linux build. The same workflow can be run manually on main. Pull requests only produce test artifacts. The example text and configuration live in `docs/reference/`, outside the generator.
+
 ## Resolution and build boundaries
 
 Each Analyze call creates a fresh session. SymbolIndex uses the assembly identity and documentation ID to locate candidates, then checks the owning compilation for project references. Ambiguous metadata references remain unlinked with CDREF001. Ambiguous documentation IDs generate CDREF002 and remain unresolved. VisibilityPolicy checks enclosing types and explicit interface contracts. File-local types are included only in all mode.

@@ -1,0 +1,29 @@
+{
+  "input": "../../CodeDocs.CSharp.sln",
+  "output": "../../artifacts/self-public",
+  "formats": [
+    "html",
+    "markdown",
+    "json"
+  ],
+  "visibility": "public",
+  "analysis": {
+    "onIncomplete": "fail"
+  },
+  "documentation": {
+    "overview": "overview.md",
+    "projects": {
+      "CodeDocs.Analysis": "analysis.md",
+      "CodeDocs.Model": "model.md",
+      "CodeDocs.Rendering": "rendering.md",
+      "CodeDocs.Cli": "cli.md",
+      "CodeDocs.Tests": "tests.md"
+    },
+    "namespaces": {
+      "CodeDocs.Analysis": "analysis.md",
+      "CodeDocs.Model": "model.md",
+      "CodeDocs.Rendering": "rendering.md",
+      "CodeDocs.Cli": "cli.md"
+    }
+  }
+}

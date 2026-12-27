@@ -1,0 +1,69 @@
+name: Verify and publish API reference
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+  reference:
+    uses: ./.github/workflows/self-documentation.yml
+  readers:
+    uses: ./.github/workflows/readers.yml
+  interop:
+    uses: ./.github/workflows/interop.yml
+  deploy:
+    needs: [ci, reference, readers, interop]
+    if: github.repository == 'oz-coden/codedocs-csharp' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Skip revisions superseded while checking the site
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$latest" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipping $GITHUB_SHA because main is now at $latest"
+          fi
+      - name: Publish the verified public HTML
+        if: steps.revision.outputs.current == 'true'
+        uses: actions/deploy-pages@v4
+        id: deployment
+      - name: Check the hosted reference over HTTPS
+        if: steps.revision.outputs.current == 'true'
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          base="${SITE_URL/#http:/https:}"
+          fetch() {
+            curl --fail --silent --show-error --location --proto '=https' \
+              --retry 4 --retry-all-errors --retry-delay 5 --max-time 20 \
+              --write-out '%{response_code} %{url_effective}\n' \
+              "${base%/}/$1?rev=$GITHUB_SHA" -o "$2"
+          }
+          fetch '' index.html
+          grep -Fq 'WorkspaceLoader.LoadAsync' index.html
+          fetch 'assets/site.css' site.css
+          grep -Fq '.peek-btn' site.css
+          fetch 'search-index.json' search.json
+          member=$(jq -er 'first(.[] | select(.name == "LoadAsync") | .url)' search.json)
+          fetch "${member%#*}" type.html
+          grep -Fq "id=\"${member#*#}\"" type.html

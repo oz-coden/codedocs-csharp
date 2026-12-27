@@ -62,6 +62,7 @@ internal sealed class Suite
     {
         var compilation = Compile("""
             namespace Library;
+            internal sealed class ElementAttribute : System.Attribute { }
             public record Item(int Count);
             public static class Extra
             {
@@ -78,7 +79,7 @@ internal sealed class Suite
                     public static Item Empty => new(0);
                     public static Item operator +(Item a, Item b) => new(a.Count + b.Count);
                 }
-                extension<T>(T[] items) where T : class
+                extension<[Element] T>(T[] items) where T : class
                 {
                     public bool AnyItems() => items.Length > 0;
                 }
@@ -104,6 +105,9 @@ internal sealed class Suite
         var directory = Path.Combine(scratch, "extensions");
         HtmlRenderer.Render(doc, Options("extensions"), directory);
         JsonRenderer.Render(doc, directory);
+        var attributes = File.ReadAllText(Path.Combine(directory, "attributes.html"));
+        Check(attributes.Contains("Element") && attributes.Contains("AnyItems") && attributes.Contains("extension T"),
+            "The attribute index must include extension block type parameters.");
         Check(File.ReadAllText(Path.Combine(directory, "extensions.html")).Contains("Available"), "Missing extension property");
         Check(File.ReadAllText(Path.Combine(directory, "types", extra.Anchor + ".html")).Contains("T[].AnyItems()"),
             "Extension parameters must not be included in the method arity.");
@@ -332,9 +336,24 @@ internal sealed class Suite
             try { tx.Commit(); throw new Exception("Unrendered output accepted."); }
             catch (InvalidOperationException) { Check(!Directory.Exists(options.Output), "Unrendered transaction created output."); }
         }
-        using (var tx = new OutputTransaction(options)) { tx.Render(Example(), options); tx.Commit(); }
+        var disposed = new OutputTransaction(options);
+        disposed.Dispose();
+        disposed.Dispose();
+        using (var current = new OutputTransaction(options))
+        {
+            try { disposed.Render(Example(), options); throw new Exception("Disposed transaction recreated its staging directory."); }
+            catch (ObjectDisposedException) { assertions++; }
+            try { disposed.Commit(); throw new Exception("Disposed transaction published without a lock."); }
+            catch (ObjectDisposedException) { assertions++; }
+            current.Render(Example(), options);
+            current.Commit();
+        }
         var entry = Path.Combine(options.Output, "index.html"); var before = File.ReadAllText(entry); var stale = Path.Combine(options.Output, "stale.html"); File.WriteAllText(stale, "stale");
-        using (var tx = new OutputTransaction(options)) { tx.Render(Analyze("public class Changed {}"), options); }
+        var abandoned = new OutputTransaction(options);
+        abandoned.Render(Analyze("public class Changed {}"), options);
+        abandoned.Dispose();
+        try { abandoned.Commit(); throw new Exception("A disposed prepared transaction replaced the snapshot."); }
+        catch (ObjectDisposedException) { Check(File.ReadAllText(entry) == before, "Disposed transaction modified the snapshot."); }
         Check(File.ReadAllText(entry) == before && File.Exists(stale), "Aborted transaction changed output.");
         using (var tx = new OutputTransaction(options)) { tx.Render(Analyze("public class Changed {}"), options); tx.Commit(); }
         Check(!File.Exists(stale), "Snapshot retained deleted files.");

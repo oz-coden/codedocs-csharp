@@ -1,12 +1,15 @@
 name: Browser and screen reader
 on:
+  workflow_call:
   workflow_dispatch:
   push:
+    branches-ignore: [main]
     paths:
       - '.github/workflows/readers.yml'
       - 'scripts/readers/**'
   pull_request:
     paths:
+      - '.github/workflows/pages.yml'
       - 'src/CodeDocs.Rendering/**'
       - '.github/workflows/readers.yml'
       - 'scripts/readers/**'

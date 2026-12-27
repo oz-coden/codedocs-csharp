@@ -116,6 +116,7 @@
       make('small',[item.kind,item.project,item.scope].filter(Boolean).join(' · '),a);
       if (item.summary) make('small',item.summary,a);
     }
+    if (results) results.dispatchEvent(new Event('codedocs:results'));
     if (!results && !error)
       make('a','View all '+total+' results',list).href = prefix+'search.html?'+new URLSearchParams({q:box.value});
     if (!results) for (const link of panel.querySelectorAll('a')) {
