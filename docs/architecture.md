@@ -1,6 +1,29 @@
 # Architecture
 
-CodeDocs.CSharp documents compiler facts without inferring behavior. Its outputs are complete, deterministic snapshots of the selected build configuration.
+CodeDocs.CSharp records compiler facts for one build configuration. Inspect the analysis state before publishing a snapshot. A partial compilation can omit declarations.
+
+## Build and test
+
+Use the .NET 10 SDK from the repository root. The [quick start](../README.md) uses a separate sample project. These commands build the tool and run its regression suite.
+
+```sh
+dotnet build CodeDocs.CSharp.sln -c Release
+dotnet run --project tests/CodeDocs.Tests -c Release --no-build
+```
+
+The full suite starts an MSBuild host. If local interprocess communication is unavailable, append `-- --unit-only` to the second command. This skips the MSBuild integration tests. CI runs the full suite on Windows and Linux.
+
+## Reproduce the public reference
+
+The [published site](https://github.oz-coden.com/codedocs-csharp/) uses the [reference configuration](reference/codedocs.json). After the build above, run the CLI from the directory containing that configuration. This uses the local build even if a different global tool is installed.
+
+```sh
+cd docs/reference
+dotnet run --project ../../src/CodeDocs.Cli -c Release --no-build -- build
+cd ../..
+```
+
+Open `artifacts/self-public/html/index.html`. The sibling `markdown/` and `json/` directories are for local use. Edit the [overview](reference/overview.md) or the project and namespace notes in `docs/reference/`, then regenerate. The output directory is replaced on every successful build.
 
 ## Dependency boundaries
 
@@ -28,7 +51,7 @@ HTML owns page layout, navigation, escaping, assets, search-index serialization 
 
 Shared presentation code provides symbol-to-page ownership, stable type ordering, member grouping, XML section selection, plain-text summaries and safe reference resolution. Each renderer supplies its type paths to the shared symbol index. Signatures and visibility are decided during analysis, not reconstructed by presentation services. UTF-8/LF file writing is shared; destination locking, validation and replacement remain in the CLI transaction.
 
-`inspect` uses an independent `OutlineQuery` and writes the selected declarations and XML summaries to a TextWriter. After compilation, the selector scopes visible declarations by project, namespace, type and member. Text and ID predicates operate on individual symbols before pagination. Text streams directly and JSON retains only the requested page while counting all matches. Inspection IDs refer to the same symbols as the full snapshot. Diagnostics use stderr. Only `build` enters the output transaction. WorkspaceLoader receives the input path, visibility and optional MSBuild configuration and target framework.
+`inspect` uses an independent `OutlineQuery` and writes the selected declarations and XML summaries to a TextWriter. After compilation, the selector scopes visible declarations by project, namespace, type and member. Text and ID predicates operate on individual symbols before pagination. A ranked search orders all matches before paging. The JSON writer collects the selected page and reports the total match count. Inspection IDs refer to the same symbols as the full snapshot. Diagnostics use stderr. Only `build` enters the output transaction. WorkspaceLoader receives the input path, visibility and optional MSBuild configuration and target framework.
 
 ## Snapshot queries
 
@@ -42,7 +65,7 @@ A JSON export is the canonical input for offline queries. Searchable HTML genera
 
 Offline commands open a saved snapshot directly, without the configuration parser or Roslyn. The optional stdio service holds one index per process, implements the [MCP 2025-06-18 lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle) and exposes search, show and uses. It accepts no paths or compilation requests from clients. Tool responses are JSON pages encoded as text. Documentation and summaries are user-authored data.
 
-The browser modules for settings, navigation, filtering and copy actions are embedded separately and bundled into one local file at render time. The CLI and browser evaluate a common query grammar in their respective runtimes. Both consume scripts/search_cases.json in installed-tool tests.
+The browser modules for settings, navigation, filtering and copy actions are embedded separately and bundled into one local file at render time. The CLI and browser evaluate a [common query grammar](html-reference.md#search) in their respective runtimes. A grammar change touches [ApiQuery.cs](../src/CodeDocs.Rendering/ApiQuery.cs) and [query.js](../src/CodeDocs.Rendering/Web/query.js). Both consume [search_cases.json](../scripts/search_cases.json) in installed-tool tests.
 
 ## Information preservation
 
@@ -70,7 +93,7 @@ The HTML search index has both JSON and script representations. The script repre
 8. Rename staging to destination; restore the backup if this fails.
 9. Remove the backup after the new snapshot is committed.
 
-A transaction can render only once and cannot commit before rendering and validation have succeeded. The output marker identifies generated directories. An existing unmanaged directory requires --clean. Source/repository directories and symlink paths are rejected regardless of --clean. Previous generated files are not copied forward, so removed symbols cannot leave stale pages. Different output formats share the same transaction.
+A transaction can render only once and cannot commit before rendering and validation have succeeded. The output marker identifies generated directories. An existing nonempty unmanaged directory requires `--clean`. Source/repository directories and symlink paths are rejected regardless of `--clean`. Previous generated files are not copied forward, so removed symbols cannot leave stale pages. Different output formats share the same transaction.
 
 The rename sequence is recoverable for ordinary I/O failures; it is not a filesystem transaction across crashes. If backup cleanup fails, the committed snapshot remains valid and the backup is retained.
 

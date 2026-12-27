@@ -1,35 +1,67 @@
-# HTML reference design
+# HTML リファレンスの読み方
 
-A snapshot is a static reference for one compilation. The unit of navigation is a type or an individual declared overload. Links resolve only to included symbols. No network service, behavioural inference or call graph is required.
+[公開サンプル](https://github.oz-coden.com/codedocs-csharp/)は CodeDocs.CSharp 自身の公開 API です。手元で生成した場合は HTML 出力の `index.html` を直接開けます。閲覧用のサーバーは不要です。配布するときは `assets/` などを含む HTML ディレクトリ全体をコピーしてください。
 
-## Reading and navigation
+## 公開サンプルで定義と参照元をたどる
 
-- Overview lists projects and merged namespaces with counts. All types has a separate page. Project links to a namespace preserve the selected project. Direct namespace links show every contributing project.
-- A fixed header provides global navigation and search. Contents follows the page, Explorer follows projects, namespaces and types. Each has its own filter. Use a drawer at narrow widths.
-- A type page starts with its location, kind, name and base chain, then declaration and documentation before potentially long lists of interfaces or derived types. Keep constraints, attributes, source locations, nested types, summaries, inherited groups and details. Overloads have distinct permanent anchors. For colliding short parameter types, render namespace-qualified declarations in search, headings and copies while preserving short-name filters. Sort within categories by name, arity of the parameter list, parameter types and stable identity.
-- Summary and detail filters operate together. Contents stays independent. A link to a hidden member reveals that target without discarding the active filters.
-- Uses counts distinct declarations per relationship category, including nested generic arguments. Each count leads to the corresponding section. Method bodies are outside the model. One-level previews supplement normal links.
-- Separate hierarchy, alphabetical index, obsolete, constants, extensions, attributes and help views. Omit empty optional sections.
+1. トップページで `/` を押し、`kind:method name:/^LoadAsync$/` を入力します。`↓` で候補を選んで `Enter` を押すと、`WorkspaceLoader.LoadAsync` の詳細に移動します。
+2. 戻り値に含まれる `SolutionDocument` のリンクにカーソルを合わせるか、フォーカスして `Alt+Enter` を押すと、ページを離れずに宣言と説明を読めます。タッチ端末ではリンクに隣接するプレビューボタンを使います。
+3. `SolutionDocument` を開き、**Uses** でその型を参照する宣言を確認します。戻り値、引数、型引数など、用途別に参照元が並びます。
 
-## Interaction and performance
+**Uses** の件数は、用途ごとに同じ宣言を 1 件として数えます。メソッド本体の呼び出しは含みません。[CLI の uses](cli.md) は XML コメント内の参照や宣言中のリンクも含むため、ブラウザと件数が異なる場合があります。
 
-- Use Standard spacing by default. Compact and Comfortable vary whitespace while retaining the same data. The reader can override publisher defaults. Keep readable line lengths for prose and switch to stacked rows on small screens. Support keyboard focus, Escape, light/dark/system, code wrapping and explicit copy actions.
-- Keep generated assets local. Only load the global search data on demand. Provide a bounded dropdown and a shareable search page with pagination. The CLI and web client share searchable fields and test cases. Treat invalid or unsupported expressions as errors. Run browser regex queries away from the UI thread with a time limit.
-- Generate each relationship index once per snapshot. Do not inline all types or all members into every page. Navigation via ordinary HTML links and access to all visible declarations must work without scripts. Browser preferences are optional and never affect emitted bytes.
-- Check file links, anchors, deterministic regeneration, installed-tool assets and real browser interactions. Use synthetic declarations for test input, never sample content in the renderer.
+## ページの移動と絞り込み
+
+| 操作 | 使い方 |
+| --- | --- |
+| **Contents** | 現在のページの目次。オーバーロードごとの詳細に移動 |
+| **Explorer** | プロジェクト、名前空間、型の順で移動。`.` でサイドバー内を検索 |
+| **Filters** | 型ページの一覧と詳細を同時に絞り込む。参照先が条件外でもリンクから開くと一時表示 |
+| **Declared in** | 宣言ファイルと行番号を確認。ファイル別フィルタで partial 型のうち特定のファイル由来のメンバを表示 |
+| **Origin** / **Source** | コンパイラが暗黙に補った宣言と、生成ファイル由来の宣言をそれぞれ絞り込む |
+| `Esc` | プレビュー、検索候補、メニューを閉じる |
+
+**Types** には全体の型が並びます。同じ名前空間が複数のプロジェクトにある場合、プロジェクトから名前空間を開くとそのプロジェクトに絞られます。名前空間に直接移動すると全プロジェクトを横断できます。
+
+設定メニューでテーマ、表示密度、コードの折り返し、サイドバー幅を変更できます。閲覧設定はブラウザ内に保存されます。ローカルファイル間での共有はブラウザに依存します。JavaScript が無効でも、通常のリンクで移動し、各宣言と説明を読めます。
+
+## 必要な部分を共有する
+
+- **Copy Markdown** は、型の宣言と説明、現在表示されているメンバの宣言と説明をコピーします。先にフィルタで対象を選べます。
+- メンバ詳細の **MD** は、所属型と選んだ 1 件だけをコピーします。型に書かれた前提条件も一緒に伝えられます。
+- **Copy link** は特定の宣言への URL をコピーします。相手の環境から同じ場所を開ける場合に使ってください。ローカルファイルの URL には手元のパスが含まれます。
 
 ## Search
 
-The global index covers projects, namespaces, types and members. The CLI returns types and members. Both rank names above signatures and summaries. Each overload is a separate result. Plain text is case insensitive. Use double quotes around phrases. Spaces imply AND. The precedence is NOT, AND, OR, with parentheses for explicit grouping. Use uppercase for operators.
+全体検索、`codedocs inspect --query`、`codedocs search`、MCP の `search` で共通の検索式を使えます。ブラウザの全体検索はプロジェクトと名前空間も含み、CLI と MCP は型・メンバを返します。型ページ内の絞り込みは表示テキストの部分一致です。
 
-| Fields | Literal comparison |
+[README の同梱サンプル](../README.md)では次の検索式を試せます。
+
+| 検索式 | 見つかるもの |
 | --- | --- |
-| name, project, namespace, scope, signature, summary, attribute | Substring |
-| kind, returns, param, extends, implements | Exact display value. An array matches if any element matches |
-| static, async, obsolete, implicit, generated, documented | true or false on declarations. Inapplicable flags on projects and namespaces do not match |
+| `FindAsync(int)` | 引数の型を指定したメソッド |
+| `kind:method param:int async:true` | `int` を受け取る `async` メソッド |
+| `name:/^Find(Async)?$/i` | 大文字と小文字を区別せず、名前が Find または FindAsync の宣言 |
+| `summary:"user by ID"` | XML の説明に指定のフレーズを含む宣言 |
+| `(name:Start OR name:Stop) NOT static:true` | Start または Stop を名前に含むインスタンス宣言 |
+| `kind:method documented:false implicit:false` | 暗黙の宣言を除く、説明のない通常メソッド |
+| `kind:"record struct"` | 空白を含む分類名で、`Point` のような record struct を検索 |
 
-The leading slash starts a regular expression. End with a slash and optionally i for case-insensitive matching. Prefer the common subset of .NET and JavaScript regex syntax. Character classes and Unicode case folding can differ between engines. Lookarounds, backreferences and other advanced constructs are excluded. Limits are 2,048 characters, 128 tokens and 256 characters per pattern. In a browser a worker runs regex queries with a 2.5 second time budget. A host policy that blocks blob workers prevents regex search. The CLI uses the non-backtracking .NET engine.
+通常の語は名前、修飾名、シグネチャ、XML の要約に照合します。大文字と小文字は区別しません。名前の完全一致や前方一致を優先し、PascalCase の略記も使えます。空白は AND として扱い、演算子は大文字で書きます。優先順は `NOT`、`AND`、`OR` です。括弧で順序を指定できます。Bash と PowerShell では検索式全体を単一引用符で囲みます。
 
-The type filters also accept namespace-qualified compiler spellings. Constructor return types are absent. Implicit identifies compiler-synthesized declarations, while generated checks source-file origin. On type pages the Origin selector controls the visible rows and details. Use Copy Markdown next to the type to copy visible signatures and summaries, or MD beside a detail to copy one member. Both include the containing type declaration and its resolved XML summary once. Merge nonempty summaries across partial declarations in XML order, removing identical text after whitespace normalization. `documented:false` matches declarations with no nonempty summary of their own after inheritance resolution. A type summary does not mark its members as documented.
+| フィールド | 通常の語の照合方法 |
+| --- | --- |
+| `name`、`project`、`namespace`、`scope`、`signature`、`summary`、`attribute` | 部分一致。`scope` は型なら名前空間、メンバなら所属型 |
+| `kind` | 分類名に完全一致。通常メソッドは `method`、拡張メソッドは `extension`、明示的な実装は `explicit` |
+| `returns`、`param`、`extends`、`implements` | 型の表示名または完全修飾名に一致。複数ある場合はいずれか 1 件。コンストラクタの戻り値は空 |
+| `static`、`async`、`obsolete`、`implicit`、`generated`、`documented` | `true` または `false`。`async` は宣言の修飾子、`documented` は継承を解決した後の空でない要約の有無 |
 
-Search suggestions show up to eight matches. Enter opens the full search page or the selected result. Search page URLs encode the query, filters and page number. Each page contains up to 40 results. Search data is loaded once per document on first use. Results are selected from the full index in memory.
+同じクラスに `Take(East.Token)` と `Take(West.Token)` がある場合、`param:Token` で両方、`param:East.Token` で片方を検索できます。オーバーロードごとに別のリンクがあります。
+
+### 検索結果と正規表現
+
+検索候補は最大 8 件です。候補を選ばずに `Enter` を押すと、1 ページ最大 40 件の結果一覧が開きます。配信サイトでは検索式、フィルタ、ページ番号を含む URL を共有できます。
+
+正規表現は `/パターン/` または `/パターン/i` で指定します。先読み・後読み、後方参照などは使えません。検索式は 2,048 文字、128 トークン、各パターンは 256 文字までです。.NET と JavaScript で文字クラスや大文字・小文字の解釈に差が出る場合があります。
+
+ブラウザは検索索引を初回利用時に読み込みます。正規表現は Web Worker で実行し、2.5 秒で打ち切ります。配信先のポリシーが Blob からの Worker 起動を禁止している場合は、通常の語で検索するか CLI を使ってください。検索欄やプレビュー自体がない場合は[生成設定](configuration.md)を確認してください。
