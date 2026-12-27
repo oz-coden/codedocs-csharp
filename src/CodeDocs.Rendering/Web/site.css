@@ -114,6 +114,9 @@ summary{cursor:pointer}
 #suggestions a,#matches a{display:block;padding:9px;text-decoration:none}
 #matches a{border-bottom:1px solid var(--line)}
 #matches a:hover{background:var(--quiet)}
+#matches:has(>.peek-btn){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+#matches>a:not(:has(+.peek-btn)){grid-column:1/-1}
+#matches>.peek-btn{min-width:40px;min-height:40px}
 #matches small,#suggestions small,.catalog small{display:block;color:var(--muted);font:13px/1.55 system-ui,sans-serif}
 #result-count,.status,.uses{color:var(--muted);font-size:13px;margin-top:8px}
 .status:empty{display:none}

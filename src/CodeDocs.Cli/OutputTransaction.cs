@@ -13,6 +13,7 @@ public sealed class OutputTransaction : IDisposable
     private readonly string destination;
     private readonly string staging;
     private readonly FileStream outputLock;
+    private bool disposed;
     private bool committed;
     private bool renderStarted;
     private bool prepared;
@@ -98,8 +99,10 @@ public sealed class OutputTransaction : IDisposable
     }
     /// <summary>Generates and validates the snapshot in staging. This method does not enforce OnIncomplete.</summary>
     /// <exception cref="InvalidOperationException">Rendering was already attempted.</exception>
+    /// <exception cref="ObjectDisposedException">The output lock has been released.</exception>
     public void Render(SolutionDocument document, BuildOptions options, CancellationToken cancellationToken = default)
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         if (renderStarted) throw new InvalidOperationException("An output transaction can render only once.");
         renderStarted = true;
         var entries = SiteRenderer.RenderSnapshot(document, options, staging, cancellationToken);
@@ -116,8 +119,10 @@ public sealed class OutputTransaction : IDisposable
     }
     /// <summary>Replaces the entire destination using the validated snapshot. The previous directory is restored on a failed move when possible.</summary>
     /// <exception cref="InvalidOperationException">Render has not succeeded or the snapshot was already committed.</exception>
+    /// <exception cref="ObjectDisposedException">The output lock has been released.</exception>
     public void Commit()
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
         if (committed) throw new InvalidOperationException("Output has already been committed.");
         if (!prepared) throw new InvalidOperationException("Output must be rendered and validated before commit.");
         var backup = destination + ".codedocs-backup-" + Guid.NewGuid().ToString("N");
@@ -139,6 +144,8 @@ public sealed class OutputTransaction : IDisposable
     /// <summary>Deletes any uncommitted staging directory and releases the output lock.</summary>
     public void Dispose()
     {
+        if (disposed) return;
+        disposed = true;
         try { if (!committed && Directory.Exists(staging)) Directory.Delete(staging, true); }
         finally { outputLock.Dispose(); }
     }

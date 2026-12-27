@@ -10,7 +10,7 @@
   const enabled = () => $('#previews').checked;
   const id = a => a.hash.slice(1);
   const eligible = a => a && /^#s-[0-9a-f]{64}$/.test(a.hash) && !a.closest('.peek,pre:not(.declaration)') &&
-    (a.pathname.includes('/types/') || a.pathname === location.pathname);
+    /\/types\/s-[0-9a-f]{64}\.html$/.test(a.pathname);
   function close() {
     clearTimeout(timer);
     panel.hidden = true;
@@ -66,17 +66,21 @@
     if (!e.target.closest('.peek-btn') && (!panel.contains(e.target) || e.target.closest('a'))) close();
   });
   addEventListener('scroll',close,{passive:true});
+  const coarse = matchMedia('(any-pointer:coarse)');
   function touchActions() {
+    close();
     all('.peek-btn').forEach(b => b.remove());
-    if (!enabled() || !matchMedia('(any-pointer:coarse)').matches) return;
+    if (!enabled() || !coarse.matches) return;
     for (const a of all('main a').filter(eligible)) {
       const b = make('button','');
       b.className = 'peek-btn';
-      b.setAttribute('aria-label','Preview '+a.textContent);
+      b.setAttribute('aria-label','Preview '+($('strong',a) || a).textContent);
       b.onclick = () => open(a,true);
       a.after(b);
     }
   }
+  $('#matches')?.addEventListener('codedocs:results',touchActions);
+  coarse.addEventListener('change',touchActions);
   $('#previews').addEventListener('change',touchActions);
   $('#reset').addEventListener('click',touchActions);
   touchActions();

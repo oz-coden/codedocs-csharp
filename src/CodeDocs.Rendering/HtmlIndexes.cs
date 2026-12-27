@@ -88,6 +88,7 @@ internal sealed class HtmlIndexes(ApiCatalog api, BuildOptions options)
             if ((s as MemberDocument ?? (s as TypeDocument)?.DelegateSignature) is { } member)
             {
                 if (s is TypeDocument) Add(member.Attributes,target,url);
+                foreach (var g in member.ExtensionTypeParameters) Add(g.Attributes,target + " / extension " + g.Name,url);
                 foreach (var g in Presentation.AttributeGroups(member)) Add(g.Attributes,target + " / " + g.Heading,url);
             }
         }
@@ -135,7 +136,7 @@ internal sealed class HtmlIndexes(ApiCatalog api, BuildOptions options)
         <p>Use whitespace or AND for intersection, OR for alternatives, NOT for exclusion and parentheses for grouping.
         Quote phrases. Try <code>kind:method (returns:User OR returns:Account) NOT obsolete:true</code>,
         <code>Find(int)</code> or <code>name:/^Find(Async)?$/i</code>.</p>
-        <p>Fields: name, kind, project, namespace, scope, summary, signature, param, returns, static, async, obsolete,
+        <p>Fields: name, kind, project, namespace, scope, summary, signature, param, returns, static, async, obsolete, implicit, generated,
         extends, implements, attribute. Use true/false for flags. Regex supports literals, anchors, character classes, grouping,
         alternatives and quantifiers. Lookarounds and backreferences are unavailable.</p>
         """;
