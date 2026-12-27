@@ -12,7 +12,7 @@ public static class JsonRenderer
     private static readonly Dictionary<Type, HashSet<string>> Fields = new()
     {
         [typeof(TextPart)] = ["Text", "TargetId"],
-        [typeof(TypeReference)] = ["Display", "TargetId", "Kind", "Arguments", "NullableAnnotation", "Name", "MetadataName", "Namespace", "AssemblyIdentity", "IsValueType", "IsReferenceType", "IsNativeInteger", "IsUnboundGenericType", "ContainingType", "TupleElements", "ArrayRank", "IsSZArray", "ElementType", "PointedAtType", "FunctionPointer", "TypeParameter"],
+        [typeof(TypeReference)] = ["Display", "TargetId", "Kind", "Arguments", "NullableAnnotation", "Name", "MetadataName", "QualifiedName", "Namespace", "AssemblyIdentity", "IsValueType", "IsReferenceType", "IsNativeInteger", "IsUnboundGenericType", "ContainingType", "TupleElements", "ArrayRank", "IsSZArray", "ElementType", "PointedAtType", "FunctionPointer", "TypeParameter"],
         [typeof(TupleElementDocument)] = ["Name", "IsExplicitlyNamed", "Type"],
         [typeof(TypeParameterReference)] = ["Ordinal", "Kind", "DeclaringDocumentationId"],
         [typeof(FunctionPointerParameterDocument)] = ["Type", "RefKind", "ScopedKind"],
@@ -33,7 +33,7 @@ public static class JsonRenderer
         [typeof(MemberDocument)] = ["Category", "ValueType", "Parameters", "ExplicitImplementations", "Accessors", "AccessorDetails", "ConstantValue", "Constant", "ReturnRefKind", "IsExtensionMethod", "ExtensionTarget", "IsPrimaryConstructor", "Id", "DocumentationId", "Name", "Accessibility", "Declaration", "Modifiers", "Declarations", "Attributes", "Documentation", "GenericParameters", "Relationships", "IsImplicitlyDeclared", "Anchor"],
         [typeof(TypeDocument)] = ["Namespace", "ProjectId", "Kind", "ContainingTypeId", "BaseType", "Interfaces", "Members", "InheritedMembers", "DelegateSignature", "Id", "DocumentationId", "Name", "Accessibility", "Declaration", "Modifiers", "Declarations", "Attributes", "Documentation", "GenericParameters", "Relationships", "IsImplicitlyDeclared", "Anchor"],
         [typeof(NamespaceDocument)] = ["Name", "TypeIds"],
-        [typeof(ProjectDocument)] = ["Id", "Name", "File", "AssemblyName", "TargetFramework", "LanguageVersion", "NullableContext", "PreprocessorSymbols", "References", "Attributes", "TypeIds"],
+        [typeof(ProjectDocument)] = ["Id", "Name", "File", "AssemblyName", "TargetFramework", "LanguageVersion", "NullableContext", "PreprocessorSymbols", "References", "Attributes", "TypeIds", "ReferencedProjectIds", "AssemblyVersion"],
     };
 
     private static readonly JsonSerializerOptions Options = CreateOptions();
@@ -58,7 +58,7 @@ public static class JsonRenderer
 
     public static string Serialize(SolutionDocument document) => JsonSerializer.Serialize(new
     {
-        SchemaVersion = 1, document.Name, document.Input, document.ToolVersion, document.State,
+        SchemaVersion = 1, document.Name, document.Input, document.ToolVersion, document.State, document.Visibility, document.Framework, document.Configuration,
         document.Projects, document.Namespaces, document.Types, document.Diagnostics
     }, Options);
 

@@ -22,6 +22,7 @@ public sealed class OutputTransaction : IDisposable
         if (destination == Path.GetPathRoot(destination) || IsWithin(input, destination) ||
             destination.Equals(Path.TrimEndingDirectorySeparator(Environment.CurrentDirectory), PathComparison))
             throw new ArgumentExceptionWithUsage("Output must be a dedicated directory, not the input directory or one of its ancestors.");
+        ProtectInput(input, destination);
         RejectSymlinks(destination);
         if (File.Exists(destination)) throw new ArgumentExceptionWithUsage("Output path is an existing file.");
         var parent = Path.GetDirectoryName(destination)!;
@@ -58,6 +59,21 @@ public sealed class OutputTransaction : IDisposable
     }
     private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private static bool IsWithin(string path, string directory) => path.Equals(directory, PathComparison) || path.StartsWith(Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar, PathComparison);
+    // Resolve aliases before comparing. Output paths themselves cannot contain symlinks.
+    internal static void ProtectInput(string input, string output)
+    {
+        var root = Path.GetPathRoot(input)!;
+        var current = root;
+        foreach (var part in Path.GetRelativePath(root, input).Split(Path.DirectorySeparatorChar))
+        {
+            current = Path.Combine(current, part);
+            FileSystemInfo item = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
+            if (item.Exists && item.LinkTarget != null) current = item.ResolveLinkTarget(true)!.FullName;
+        }
+        var directory = Path.TrimEndingDirectorySeparator(output);
+        if (IsWithin(input, directory) || IsWithin(current, directory))
+            throw new ArgumentExceptionWithUsage("Configured input lies in the output directory: " + input);
+    }
     private static void RejectSymlinks(string path)
     {
         for (var current = path; current is not null; current = Path.GetDirectoryName(current))

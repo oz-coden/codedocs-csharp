@@ -8,16 +8,20 @@ namespace CodeDocs.Analysis;
 
 public static class WorkspaceLoader
 {
-    public static Task<SolutionDocument> LoadAsync(string input, Visibility visibility, CancellationToken cancellationToken = default)
+    public static Task<SolutionDocument> LoadAsync(string input, Visibility visibility, CancellationToken cancellationToken = default, string? framework = null, string? configuration = null)
     {
         if (!MSBuildLocator.IsRegistered) MSBuildLocator.RegisterDefaults();
-        return LoadRegisteredAsync(input, visibility, cancellationToken);
+        return LoadRegisteredAsync(Path.GetFullPath(input), visibility, cancellationToken, framework, configuration);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static async Task<SolutionDocument> LoadRegisteredAsync(string input, Visibility visibility, CancellationToken cancellationToken)
+    private static async Task<SolutionDocument> LoadRegisteredAsync(string input, Visibility visibility, CancellationToken cancellationToken,
+        string? framework, string? configuration)
     {
-        using var workspace = MSBuildWorkspace.Create();
+        var properties = new Dictionary<string,string>();
+        if (configuration != null) properties["Configuration"] = configuration;
+        if (framework != null) properties["TargetFramework"] = framework;
+        using var workspace = MSBuildWorkspace.Create(properties);
         workspace.LoadMetadataForReferencedProjects = false;
         var diagnostics = new System.Collections.Concurrent.ConcurrentQueue<DiagnosticDocument>();
         using var registration = workspace.RegisterWorkspaceFailedHandler(e =>
@@ -50,7 +54,8 @@ public static class WorkspaceLoader
         if (snapshot.Any(d => d.Severity == "Error"))
             return new(Path.GetFileNameWithoutExtension(input), Path.GetFileName(input), ProductInfo.Version,
                 AnalysisState.Fatal, [], [], [], snapshot.OrderBy(d => d.Message, StringComparer.Ordinal).ToArray());
-        return new SymbolAnalyzer(units, root, visibility).Analyze(Path.GetFileName(input), snapshot);
+        return new SymbolAnalyzer(units, root, visibility).Analyze(Path.GetFileName(input), snapshot)
+            with { Framework = framework, Configuration = configuration };
     }
 }
 

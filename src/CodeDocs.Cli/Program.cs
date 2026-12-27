@@ -17,7 +17,7 @@ public static class Program
         {
             var command = Configuration.Parse(args, currentDirectory);
             options = command.Options;
-            var document = await WorkspaceLoader.LoadAsync(options.Input, options.Visibility, cancellationToken);
+            var document = await WorkspaceLoader.LoadAsync(options.Input, options.Visibility, cancellationToken, options.Framework, options.Configuration);
             var inspect = command.Query != null;
             await (inspect ? error : output).WriteLineAsync($"Projects: {document.Projects.Count}\nTypes: {document.Types.Count}\nMembers: {document.Types.Sum(t => t.Members.Count)}\nWarnings: {document.Diagnostics.Count(d => d.Severity == "Warning")}\nCompilation errors: {document.Diagnostics.Count(d => d.Severity == "Error")}\nAnalysis: {document.State}");
             foreach (var diagnostic in document.Diagnostics.Where(d => options.Verbose || d.Severity == "Error"))

@@ -5,6 +5,10 @@ public sealed record BuildOptions
     public required string Input { get; init; }
     public required string Output { get; init; }
     public IReadOnlyList<string> Formats { get; init; } = ["html"];
+    /// <summary>Optional target framework moniker passed to MSBuild. Null selects the workspace default.</summary>
+    public string? Framework { get; init; }
+    /// <summary>Optional MSBuild configuration such as Release.</summary>
+    public string? Configuration { get; init; }
     public Visibility Visibility { get; init; } = Visibility.Public;
     public IncompletePolicy OnIncomplete { get; init; } = IncompletePolicy.KeepExisting;
     public HtmlPreferences Html { get; init; } = new();

@@ -12,6 +12,8 @@ public sealed record TypeReference(string Display, string? TargetId, string Kind
     IReadOnlyList<TypeReference> Arguments, string NullableAnnotation = "None")
 {
     public string Name { get; init; } = "";
+    /// <summary>Namespace-qualified C# name for disambiguating search terms.</summary>
+    public string QualifiedName { get; init; } = "";
     public string MetadataName { get; init; } = "";
     public string Namespace { get; init; } = "";
     public string? AssemblyIdentity { get; init; }
@@ -133,7 +135,15 @@ public sealed record ProjectDocument(string Id, string Name, string File, string
 }
 public sealed record SolutionDocument(string Name, string Input, string ToolVersion, AnalysisState State,
     IReadOnlyList<ProjectDocument> Projects, IReadOnlyList<NamespaceDocument> Namespaces,
-    IReadOnlyList<TypeDocument> Types, IReadOnlyList<DiagnosticDocument> Diagnostics);
+    IReadOnlyList<TypeDocument> Types, IReadOnlyList<DiagnosticDocument> Diagnostics)
+{
+    /// <summary>Visibility used for analysis, when recorded by the producer.</summary>
+    public Visibility? Visibility { get; init; }
+    /// <summary>Explicit MSBuild framework selection, or null for the workspace default.</summary>
+    public string? Framework { get; init; }
+    /// <summary>Explicit MSBuild configuration, or null for the workspace default.</summary>
+    public string? Configuration { get; init; }
+}
 
 public static class StableId
 {

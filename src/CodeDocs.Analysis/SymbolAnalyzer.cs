@@ -18,6 +18,7 @@ internal sealed class AnalysisSession
     private readonly IReadOnlyList<CompilationUnit> units;
     private readonly string root;
     private readonly VisibilityPolicy policy;
+    private readonly Visibility visibilityMode;
     private readonly SymbolIndex index;
     private readonly List<DiagnosticDocument> diagnostics = [];
     private CompilationUnit current = null!;
@@ -37,10 +38,15 @@ internal sealed class AnalysisSession
     private static readonly SymbolDisplayFormat TypeDisplay = Display.WithGenericsOptions(
         SymbolDisplayGenericsOptions.IncludeTypeParameters | SymbolDisplayGenericsOptions.IncludeVariance);
 
+    private static readonly SymbolDisplayFormat QualifiedType = TypeDisplay
+        .WithTypeQualificationStyle(SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces)
+        .WithMiscellaneousOptions(TypeDisplay.MiscellaneousOptions & ~SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
+
     internal AnalysisSession(IReadOnlyList<CompilationUnit> units, string root, Visibility visibility)
     {
         this.units = units;
         this.root = root;
+        visibilityMode = visibility;
         policy = new(visibility);
         index = new(diagnostics);
     }
@@ -71,7 +77,7 @@ internal sealed class AnalysisSession
                     diagnostic.Location.IsInSource ? Relative(span.Path) : null,
                     diagnostic.Location.IsInSource ? span.StartLinePosition.Line + 1 : null));
             }
-            var projectTypes = Types(unit.Compilation.Assembly.GlobalNamespace).Where(policy.Visible).Select(BuildType).OrderBy(t => t.Id, StringComparer.Ordinal).ToArray();
+            var projectTypes = Unambiguous(Types(unit.Compilation.Assembly.GlobalNamespace).Where(policy.Visible)).Select(BuildType).OrderBy(t => t.Id, StringComparer.Ordinal).ToArray();
             types.AddRange(projectTypes);
             var parse = unit.Compilation.SyntaxTrees.FirstOrDefault()?.Options as CSharpParseOptions;
             projects.Add(new(projectId, unit.Name, unit.File, unit.Compilation.AssemblyName ?? unit.Name,
@@ -93,7 +99,7 @@ internal sealed class AnalysisSession
             orderedDiagnostics.Any(d => d.Severity == "Error") ? AnalysisState.Partial : AnalysisState.Success,
             projects.OrderBy(p => p.Id, StringComparer.Ordinal).ToArray(),
             orderedTypes.GroupBy(t => t.Namespace).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new NamespaceDocument(g.Key, g.Select(t => t.Id).ToArray())).ToArray(),
-            orderedTypes, orderedDiagnostics);
+            orderedTypes, orderedDiagnostics) { Visibility = visibilityMode };
     }
 
     private static string? TargetFramework(Compilation compilation) => compilation.Assembly.GetAttributes()
@@ -143,6 +149,7 @@ internal sealed class AnalysisSession
             _ => []
         }, symbol.NullableAnnotation.ToString())
     {
+        QualifiedName = symbol.ToDisplayString(QualifiedType),
         Name = symbol.Name, MetadataName = symbol.MetadataName,
         Namespace = symbol.ContainingNamespace is { IsGlobalNamespace: false } ns ? ns.ToDisplayString() : "",
         AssemblyIdentity = symbol.ContainingAssembly?.Identity.ToString(),
@@ -177,9 +184,20 @@ internal sealed class AnalysisSession
         _ => "Fields"
     };
 
+    // A broken compilation may expose multiple declarations with the same documentation ID.
+    // Keep unrelated symbols, and avoid selecting an arbitrary declaration for this ID.
+    private IEnumerable<T> Unambiguous<T>(IEnumerable<T> symbols) where T : ISymbol
+    {
+        foreach (var group in symbols.GroupBy(s => Id(s), StringComparer.Ordinal))
+        {
+            if (!group.Skip(1).Any()) yield return group.First();
+            else diagnostics.Add(new("Error", "CDID001", "Ambiguous declarations omitted: " + group.Key));
+        }
+    }
+
     private TypeDocument BuildType(INamedTypeSymbol type)
     {
-        var members = ApiMembers(type).Where(policy.Visible).Select(BuildMember).OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
+        var members = Unambiguous(ApiMembers(type).Where(policy.Visible)).Select(BuildMember).OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();
         var relationships = new List<Relationship>();
         if (type.BaseType is not null) relationships.Add(new("BaseType", TypeRef(type.BaseType)));
         relationships.AddRange(type.Interfaces.Select(t => new Relationship("Interface", TypeRef(t))));

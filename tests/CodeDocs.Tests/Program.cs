@@ -33,6 +33,7 @@ internal sealed class Suite
             ("C# semantic declarations", () => Sync(Semantics)), ("Effective visibility", () => Sync(VisibilityRules)),
             ("Stable identity and internal references", () => Sync(Identities)), ("XML documentation and escaping", () => Sync(Documentation)),
             ("Deterministic renderers and link integrity", () => Sync(Renderers)), ("Snapshot transactions and path guards", () => Sync(Transactions)),
+            ("Partial IDs and documentation inputs", () => Sync(InputIntegrity)),
             ("CLI configuration and discovery", () => Sync(ConfigurationRules)),
             ("Associated field attribute targets", () => Sync(() => MaintenanceTests.Attributes((source, visibility) => Analyze(source, visibility), Check, scratch))),
             ("Independent format renderers", () => Sync(() => MaintenanceTests.Renderers(Example(), Check, scratch))),
@@ -292,6 +293,35 @@ internal sealed class Suite
             Directory.Delete(symlink);
         }
     }
+    private void InputIntegrity()
+    {
+        var fixture = Analyze("public class A { public void M(){} public void M(){} public void Keep(){} }");
+        Check(fixture.State == AnalysisState.Partial && fixture.Diagnostics.Any(d => d.Code == "CDID001"), "Duplicate was not diagnosed.");
+        Check(fixture.Types.Single().Members.Any(m => m.Name == "Keep"), "Unrelated member lost.");
+        var output = Options("collision");
+        SiteRenderer.RenderSnapshot(fixture, output, output.Output);
+        ValidateLinks(output.Output, true);
+
+        var directory = Options("notes").Output;
+        var target = Path.Combine(directory,"docs");
+        Directory.CreateDirectory(target);
+        File.WriteAllText(Path.Combine(directory, "Api.csproj"), "<Project/>");
+        var source = Path.Combine(target,"intro.md");
+        File.WriteAllText(source,"Keep this original.");
+        foreach (var key in new[] { "overview", "projects", "namespaces" })
+        {
+            var path = "docs/../docs/intro.md";
+            object mapping = key == "overview" ? path : new Dictionary<string,string> { ["A"] = path };
+            File.WriteAllText(Path.Combine(directory, "codedocs.json"), JsonSerializer.Serialize(new
+            {
+                output = "docs", documentation = new Dictionary<string,object> { [key] = mapping }
+            }));
+            Invalid(["build"], directory);
+            Invalid(["build", "--clean", "--format", "markdown"], directory);
+            Check(File.ReadAllText(source) == "Keep this original.", "Input changed during validation.");
+        }
+    }
+
     private void ConfigurationRules()
     {
         var directory = Options("config").Output; Directory.CreateDirectory(directory); File.WriteAllText(Path.Combine(directory, "One.csproj"), "<Project/>");
