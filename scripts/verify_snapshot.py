@@ -24,16 +24,63 @@ class Page(HTMLParser):
         if "id" in attrs:
             assert attrs["id"] not in self.ids, f"Duplicate HTML id: {attrs['id']}"
             self.ids.add(attrs["id"])
-        if tag == "a" and "href" in attrs:
-            self.links.append(attrs["href"])
+        key = {"a": "href", "link": "href", "script": "src", "form": "action"}.get(tag)
+        if key in attrs:
+            self.links.append(attrs[key])
 
     def handle_data(self, data):
         self.text.append(data)
 
 
-def validate(root):
+def check_public_site(site, model, search):
+    """Check the actual web payload, including the three lazy-loaded indexes."""
+    def index(file, variable):
+        js = (site / "assets" / file).read_text(encoding="utf-8").strip()
+        prefix = f"window.{variable}="
+        assert js.startswith(prefix) and js.endswith(";"), file
+        return json.loads(js[len(prefix):-1])
+
+    def anchor(symbol_id):
+        return "s-" + hashlib.sha256(symbol_id.encode()).hexdigest()
+
+    projects = {f"projects/{anchor(p['id'])}.html" for p in model["projects"]}
+    namespaces = {f"namespaces/{anchor('N:' + n['name'])}.html" for n in model["namespaces"]}
+    type_pages = {f"types/{t['anchor']}.html" for t in model["types"]}
+    symbols = {f"types/{t['anchor']}.html#{s['anchor']}" for t in model["types"] for s in [t, *t["members"]]}
+    assert {entry["url"] for entry in search} == projects | namespaces | symbols, "Search differs from public API"
+    assert index("search-index.js", "CODEDOCS_SEARCH") == search, "Browser and JSON indexes differ"
+    cards = index("previews.js", "CodeDocsCards")
+    assert len(cards) == len(symbols) and {c["url"] for c in cards} == symbols, "Preview index differs from public API"
+    assert all(c["url"].endswith("#" + c["id"]) for c in cards)
+    tree = index("explorer.js", "CodeDocsTree")
+    assert {p["url"] for p in tree} == projects
+    groups = [g for p in tree for g in p["groups"]]
+    assert {g["url"].split("#")[0] for g in groups} == namespaces
+    assert {i["url"] for g in groups for i in g["items"]} == {
+        f"types/{t['anchor']}.html#{t['anchor']}" for t in model["types"]}
+
+    required = projects | namespaces | type_pages | {
+        "index.html", "types.html", "search.html", "search-index.json", "help.html", "tree.html", "alphabetical.html",
+        "assets/site.css", "assets/site.js", "assets/search.js", "assets/search-index.js",
+        "assets/preview.js", "assets/previews.js", "assets/explorer.js",
+    }
+    optional = {"attributes.html", "constants.html", "extensions.html", "obsolete.html"}
+    optional.update(f"uses/{t['anchor']}.html" for t in model["types"])
+    files = set()
+    for path in site.rglob("*"):
+        assert not path.is_symlink(), f"Link in public site: {path}"
+        if not path.is_dir():
+            assert path.is_file() and path.stat().st_nlink == 1, f"Unexpected file: {path}"
+            files.add(path.relative_to(site).as_posix())
+    assert required <= files, f"Missing public files: {required - files}"
+    assert files <= required | optional, f"Unexpected public files: {files - required - optional}"
+    print(f"Public site: {len(files)} files, {len(symbols)} public symbol URLs verified.")
+
+
+def validate(root, visibility):
     model = json.loads((root / "json/api.json").read_text(encoding="utf-8"))
     assert model["state"] == "Success", model["state"]
+    assert model["visibility"] == visibility, f"{root} must have visibility {visibility}"
     assert len(model["projects"]) == 5, "Expected all solution projects"
     types = model["types"]
     assert types, "No types exported"
@@ -45,6 +92,7 @@ def validate(root):
     assert len(ids) == len(set(ids)), "Symbol IDs collided"
     assert len(anchors) == len(set(anchors)), "Symbol anchors collided"
     pages = {p.resolve(): Page(p.read_text(encoding="utf-8")) for p in (root / "html").rglob("*.html")}
+    site = (root / "html").resolve()
     links = 0
     for path, page in pages.items():
         for url in page.links:
@@ -52,6 +100,7 @@ def validate(root):
             if parsed.scheme or parsed.netloc:
                 continue
             target = (path.parent / unquote(parsed.path)).resolve() if parsed.path else path
+            assert target.is_relative_to(site), f"Target outside the site: {url} from {path}"
             assert target.is_file(), f"Missing target {url} from {path}"
             if parsed.fragment and target in pages:
                 assert parsed.fragment in pages[target].ids, f"Missing anchor {url} from {path}"
@@ -85,7 +134,8 @@ def validate(root):
     else:
         assert (root / "markdown/README.md").is_file()
         assert len(list((root / "markdown/types").glob("*.md"))) == len(types)
-    if model.get("visibility") == "Public":
+    if visibility == "Public":
+        check_public_site(site, model, search)
         missing = []
         for symbol in symbols:
             if symbol["isImplicitlyDeclared"]:
@@ -136,8 +186,8 @@ def main():
         assert "OnIncomplete" in render["symbol"]["summary"]
         assert "standard" in read("show", "CodeDocs.Model.HtmlPreferences.Density")["detail"]["symbol"]["summary"]
         print("PASS: offline public API search, decision points and round-trip references.")
-    all_result = validate(first)
-    public_result = validate(public)
+    all_result = validate(first, "All")
+    public_result = validate(public, "Public")
     assert all_result["types"] > public_result["types"], "Visibility did not filter private/internal types"
     assert all_result["members"] > public_result["members"], "Visibility did not filter members"
     a, b = hashes(first), hashes(repeated)

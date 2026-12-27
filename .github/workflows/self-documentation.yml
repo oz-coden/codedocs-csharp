@@ -5,6 +5,16 @@ on:
 permissions:
   contents: read
 jobs:
+  pages-readiness:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/quality/reference-publication'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: read
+    steps:
+      - name: Identify the existing Pages source and URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/pages" --jq '[.html_url, .build_type, .source.branch, .source.path, .status] | @tsv'
   self-documentation:
     strategy:
       matrix:
@@ -47,3 +57,16 @@ jobs:
         run: |
           python -m pip install -q jsonschema==4.26.0
           python scripts/check_contracts.py artifacts/tool/codedocs artifacts/self-public
+      - name: Exercise the public reference at a project subpath
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install -q playwright==1.56.0
+          python scripts/check_reference.py artifacts/self-public/html
+      - name: Package only the verified public website
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-reference-html
+          path: artifacts/self-public/html/
+          if-no-files-found: error
+          retention-days: 14
