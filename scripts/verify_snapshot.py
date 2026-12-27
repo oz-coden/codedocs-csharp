@@ -77,6 +77,25 @@ def check_public_site(site, model, search):
     print(f"Public site: {len(files)} files, {len(symbols)} public symbol URLs verified.")
 
 
+def missing_summaries(symbols, search):
+    """Check the summaries readers actually see, including merged partial declarations."""
+    entries = {urlsplit(e["url"]).fragment: e for e in search if "#" in e["url"]}
+    missing = []
+    for symbol in symbols:
+        entry = entries[symbol["anchor"]]
+        assert entry["implicit"] == symbol["isImplicitlyDeclared"], symbol["id"]
+        if entry["implicit"]:
+            continue
+        documented = bool(entry["summary"].strip())
+        assert entry["documented"] == documented, symbol["id"]
+        if documented:
+            xml = symbol["documentation"]["xml"]
+            assert xml and ET.fromstring(xml).findall("summary"), symbol["id"]
+        else:
+            missing.append(symbol["id"])
+    return missing
+
+
 def validate(root, visibility):
     model = json.loads((root / "json/api.json").read_text(encoding="utf-8"))
     assert model["state"] == "Success", model["state"]
@@ -136,14 +155,7 @@ def validate(root, visibility):
         assert len(list((root / "markdown/types").glob("*.md"))) == len(types)
     if visibility == "Public":
         check_public_site(site, model, search)
-        missing = []
-        for symbol in symbols:
-            if symbol["isImplicitlyDeclared"]:
-                continue
-            xml = symbol["documentation"]["xml"]
-            summary = ET.fromstring(xml).find("summary") if xml else None
-            if summary is None or not "".join(summary.itertext()).strip():
-                missing.append(symbol["id"])
+        missing = missing_summaries(symbols, search)
         assert not missing, f"{len(missing)} undocumented declarations: {missing[:8]}"
     result = {
         "documented_types": sum(bool(t["documentation"]["xml"]) for t in types),

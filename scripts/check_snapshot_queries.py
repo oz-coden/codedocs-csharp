@@ -4,6 +4,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from verify_snapshot import missing_summaries
+
 
 def check(tool, root, cases):
     with tempfile.TemporaryDirectory() as folder:
@@ -20,6 +22,10 @@ def check(tool, root, cases):
             return json.loads(invoke(*args, "--json"))
 
         original = root / "docs"
+        types = json.loads((original / "json/api.json").read_bytes())["types"]
+        symbols = [s for t in types for s in [t, *t["members"]]]
+        index = json.loads((original / "html/search-index.json").read_bytes())
+        site_missing = set(missing_summaries(symbols, index))
         html = here / "offline"
         subprocess.run([str(tool), "build", str(root / "Catalog.csproj"), "--configuration", "Release",
                         "--framework", "net10.0", "--format", "html", "-o", str(html)], cwd=root, check=True)
@@ -53,6 +59,7 @@ def check(tool, root, cases):
             assert "missing" not in counts["detail"] and counts["detail"]["documented"] > 0
             report = query("coverage", path, "--missing")
             missing = report["detail"]["missing"]
+            assert {item["id"] for item in missing} == site_missing
             assert counts["results"] == report["results"]
             assert len(missing) == counts["detail"]["count"] - counts["detail"]["documented"]
             assert missing == query("search", path, "documented:false", "--implicit", "exclude", "--limit", 1000)["results"]
