@@ -17,6 +17,9 @@ def check(root, cases):
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("request", lambda req: errors.append(req.url) if req.url.startswith("http") else None)
+        page.add_init_script("""Object.defineProperty(navigator, "clipboard", {
+            value: {writeText: async text => { window.lastCopy = text; }}
+        })""")
         page.goto(url("Book"))
         expect(page.locator("html")).to_have_attribute("data-density", "compact")
         assert not page.evaluate("!!window.CODEDOCS_SEARCH")
@@ -27,6 +30,17 @@ def check(root, cases):
         page.locator("#filter").fill("Find")
         expect(page.locator(".members tbody tr:visible")).to_have_count(2)
         expect(page.locator("article:visible")).to_have_count(2)
+        page.locator("h1 .copy-md").click()
+        copied = page.evaluate("window.lastCopy")
+        assert copied.startswith("```csharp") and copied.count("Find(") == 2 and "Title" not in copied, copied
+        page.locator("article:visible .copy-md").first.click()
+        assert page.evaluate("window.lastCopy").count("Find(") == 1
+        origin = page.locator(".facets select[aria-label=Origin]")
+        page.locator("#criteria summary").click()
+        origin.select_option("True")
+        expect(page.locator("article:visible")).to_have_count(0)
+        origin.select_option("")
+        page.locator("#criteria summary").click()
         page.locator("#contents").get_by_text("Title", exact=True).click()
         expect(page.locator("article:visible")).to_have_count(3)
         page.locator("#filter").fill("")
@@ -36,6 +50,10 @@ def check(root, cases):
         expect(page.locator(".peek")).to_be_hidden()
         page.locator(".switch").get_by_text("Explorer").click()
         expect(page.locator("#explorer")).to_contain_text("Other")
+        page.locator("aside input").fill("Catalog")
+        expect(page.locator("#explorer").get_by_text("Book",exact=True)).to_be_visible()
+        page.locator("aside input").fill("")
+        page.locator(".switch").get_by_text("Explorer").click()
         page.keyboard.press("/")
         page.fill("#search", "Find")
         expect(page.locator("#suggestions strong")).to_have_count(2)

@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: artifacts/tool/codedocs build CodeDocs.CSharp.sln --visibility public --format html --format markdown --format json -o artifacts/self-public
       - name: Validate generated snapshots
-        run: python scripts/verify_snapshot.py artifacts/self-all artifacts/self-repeat artifacts/self-public
+        run: python scripts/verify_snapshot.py artifacts/self-all artifacts/self-repeat artifacts/self-public artifacts/tool/codedocs
       - uses: actions/upload-artifact@v4
         with:
           name: self-documentation-${{ matrix.os }}

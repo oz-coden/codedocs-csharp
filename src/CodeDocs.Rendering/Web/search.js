@@ -64,7 +64,7 @@
     await load('search-index');
     data = window.CODEDOCS_SEARCH;
     if (!results) return;
-    for (const key of ['project','namespace','kind','static','async','obsolete','returns','param','extends','implements','attribute']) {
+    for (const key of ['project','namespace','kind','static','async','obsolete','implicit','generated','returns','param','extends','implements','attribute']) {
       const values = [...new Set(data.flatMap(item => item[key]).filter(v => v !== '' && v != null).map(String))].sort();
       if (!values.length) continue;
       const control = make('select','',$('#scope'));

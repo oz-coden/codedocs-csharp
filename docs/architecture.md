@@ -22,7 +22,17 @@ HTML owns page layout, navigation, escaping, assets, search-index serialization 
 
 Shared presentation code provides symbol-to-page ownership, stable type ordering, member grouping, XML section selection, plain-text summaries and safe reference resolution. Each renderer supplies its type paths to the shared symbol index. Signatures and visibility are decided during analysis, not reconstructed by presentation services. UTF-8/LF file writing is shared; destination locking, validation and replacement remain in the CLI transaction.
 
-`inspect` uses an independent `OutlineQuery` and writes the selected declarations and XML summaries to a TextWriter. After compilation, the selector scopes visible declarations by project, namespace, type and member. Text and ID predicates operate on individual symbols before pagination. Text streams directly and JSON retains only the requested page while counting all matches. Inspection IDs refer to the same symbols as the full snapshot. Diagnostics use stderr. Only `build` enters the output transaction. WorkspaceLoader receives the input path and visibility.
+`inspect` uses an independent `OutlineQuery` and writes the selected declarations and XML summaries to a TextWriter. After compilation, the selector scopes visible declarations by project, namespace, type and member. Text and ID predicates operate on individual symbols before pagination. Text streams directly and JSON retains only the requested page while counting all matches. Inspection IDs refer to the same symbols as the full snapshot. Diagnostics use stderr. Only `build` enters the output transaction. WorkspaceLoader receives the input path, visibility and optional MSBuild configuration and target framework.
+
+## Snapshot queries
+
+SearchEntry projects declarations into searchable fields. SymbolKinds decodes the persisted v1 categories for queries and UI behavior. HtmlEntry adds a URL for the web index only. DeclarationReferences enumerates structural references, including type components. ApiSnapshot adds reference reasons from declaration tokens and XML, deduplicates referencing declarations, and builds a reverse lookup on load.
+
+A JSON export is the canonical input for offline queries. Searchable HTML generated without JSON also supplies a versioned Brotli-compressed lookup index by default. The browser never loads the companion file. It omits method bodies, diagnostics and raw source locations. Treat the entire directory as documentation of the selected visibility when sharing it. Set html.snapshot to false to omit the companion file.
+
+Offline commands open a saved snapshot directly, without the configuration parser or Roslyn. The optional stdio service holds one index per process, implements the [MCP 2025-06-18 lifecycle](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle) and exposes search, show and uses. It accepts no paths or compilation requests from clients. Tool responses are JSON pages encoded as text. Documentation and summaries are user-authored data.
+
+The browser modules for settings, navigation, filtering and copy actions are embedded separately and bundled into one local file at render time. The CLI and browser evaluate a common query grammar in their respective runtimes. Both consume scripts/search_cases.json in installed-tool tests.
 
 ## Information preservation
 
@@ -41,7 +51,7 @@ The HTML search index has both JSON and script representations. The script repre
 ## Output lifecycle
 
 1. Resolve configuration and validate input.
-2. Load and analyze the compiler snapshot.
+2. Check configured documentation paths for overlap with the output, then load and analyze the compiler snapshot.
 3. Stop for Fatal, or Partial with keep-existing/fail.
 4. Acquire an exclusive output lock and validate the destination.
 5. Render every selected format into a sibling staging directory.

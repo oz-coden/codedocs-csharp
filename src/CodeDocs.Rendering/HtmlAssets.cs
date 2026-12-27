@@ -23,7 +23,7 @@ internal static class HtmlAssets
     {
         void Asset(string file, string contents) => Write(directory, "assets/" + file, contents);
         Asset("site.css", Resource("site.css"));
-        Asset("site.js", Resource("site.js"));
+        Asset("site.js", string.Join("\n", new[] { "site.js", "reading.js", "navigation.js", "filters.js", "copy.js" }.Select(Resource)));
         Asset("explorer.js", "window.CodeDocsTree=" + JsonSerializer.Serialize(api.Doc.Projects.Select(p => new
         {
             name = p.Name, path = p.File, url = HtmlPaths.Project(p),
@@ -54,9 +54,10 @@ internal static class HtmlAssets
             Asset("previews.js", "window.CodeDocsCards=" + JsonSerializer.Serialize(cards, Options) + ";");
         }
         if (!options.Search) return;
-        var projects = api.Doc.Projects.Select(p => new SearchEntry(p.Name, p.File, "", HtmlPaths.Project(p),"Project", p.Name, ""));
-        var namespaces = api.Doc.Namespaces.Select(n => new SearchEntry(NamespaceName(n.Name), "", "",
-            HtmlPaths.Namespace(n.Name), "Namespace", "", n.Name));
+        if (options.Html.Snapshot && !options.Formats.Contains("json")) SnapshotStore.Save(directory, api.Doc);
+        var projects = api.Doc.Projects.Select(p => new HtmlEntry(new(p.Name, p.File, "", "Project", p.Name, ""), HtmlPaths.Project(p)));
+        var namespaces = api.Doc.Namespaces.Select(n => new HtmlEntry(new(NamespaceName(n.Name), "", "",
+            "Namespace", "", n.Name), HtmlPaths.Namespace(n.Name)));
         var json = JsonSerializer.Serialize(projects.Concat(namespaces).Concat(api.Entries.Values), Options);
         Write(directory, "search-index.json", json);
         Asset("search-index.js", "window.CODEDOCS_SEARCH=" + json + ";");

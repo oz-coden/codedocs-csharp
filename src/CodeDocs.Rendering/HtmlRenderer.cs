@@ -5,8 +5,10 @@ using static CodeDocs.Rendering.HtmlMarkup;
 
 namespace CodeDocs.Rendering;
 
+/// <summary>Renders a static HTML reference with local assets from the semantic model.</summary>
 public static class HtmlRenderer
 {
+    /// <summary>Writes index.html and supporting files to a fresh directory. The caller handles replacement and incomplete analysis.</summary>
     public static void Render(SolutionDocument doc, BuildOptions options, string directory)
     {
         var api = new ApiCatalog(doc);
@@ -101,7 +103,7 @@ internal static class HtmlMarkup
     internal static string Filter(string label) => $"<label class=\"filter js\"><input type=\"search\" id=\"filter\" placeholder=\"{label}\" aria-label=\"{label}\"></label>";
     internal static string ObsoleteLabel(SymbolDocument s)
     {
-        if (ApiCatalog.Obsolete(s) is not { } a) return "";
+        if (SymbolKinds.Obsolete(s) is not { } a) return "";
         var message = a.ConstructorValues.FirstOrDefault()?.Value as string;
         return "<span class=\"warning\">Obsolete · " + (a.ConstructorValues.ElementAtOrDefault(1)?.Value is true ? "Error" : "Warning") +
             (message == null ? "" : " · " + E(message)) + "</span>";

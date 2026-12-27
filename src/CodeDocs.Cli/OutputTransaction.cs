@@ -4,6 +4,8 @@ using CodeDocs.Rendering;
 
 namespace CodeDocs.Cli;
 
+/// <summary>Stages a complete snapshot under an exclusive output lock. Use one instance per build and always dispose it.</summary>
+/// <remarks>Check the analysis state and incomplete-output policy first. Call Render once, check cancellation, then Commit.</remarks>
 public sealed class OutputTransaction : IDisposable
 {
     private const int MarkerVersion = 1;
@@ -15,6 +17,8 @@ public sealed class OutputTransaction : IDisposable
     private bool renderStarted;
     private bool prepared;
 
+    /// <summary>Checks the destination and reserves a sibling staging directory. Existing unmanaged output requires Clean.</summary>
+    /// <exception cref="ArgumentExceptionWithUsage">The destination is protected or unmanaged.</exception>
     public OutputTransaction(BuildOptions options)
     {
         destination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.Output));
@@ -22,6 +26,7 @@ public sealed class OutputTransaction : IDisposable
         if (destination == Path.GetPathRoot(destination) || IsWithin(input, destination) ||
             destination.Equals(Path.TrimEndingDirectorySeparator(Environment.CurrentDirectory), PathComparison))
             throw new ArgumentExceptionWithUsage("Output must be a dedicated directory, not the input directory or one of its ancestors.");
+        ProtectInput(input, destination);
         RejectSymlinks(destination);
         if (File.Exists(destination)) throw new ArgumentExceptionWithUsage("Output path is an existing file.");
         var parent = Path.GetDirectoryName(destination)!;
@@ -58,6 +63,21 @@ public sealed class OutputTransaction : IDisposable
     }
     private static StringComparison PathComparison => OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private static bool IsWithin(string path, string directory) => path.Equals(directory, PathComparison) || path.StartsWith(Path.TrimEndingDirectorySeparator(directory) + Path.DirectorySeparatorChar, PathComparison);
+    // Resolve aliases before comparing. Output paths themselves cannot contain symlinks.
+    internal static void ProtectInput(string input, string output)
+    {
+        var root = Path.GetPathRoot(input)!;
+        var current = root;
+        foreach (var part in Path.GetRelativePath(root, input).Split(Path.DirectorySeparatorChar))
+        {
+            current = Path.Combine(current, part);
+            FileSystemInfo item = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
+            if (item.Exists && item.LinkTarget != null) current = item.ResolveLinkTarget(true)!.FullName;
+        }
+        var directory = Path.TrimEndingDirectorySeparator(output);
+        if (IsWithin(input, directory) || IsWithin(current, directory))
+            throw new ArgumentExceptionWithUsage("Configured input lies in the output directory: " + input);
+    }
     private static void RejectSymlinks(string path)
     {
         for (var current = path; current is not null; current = Path.GetDirectoryName(current))
@@ -76,6 +96,8 @@ public sealed class OutputTransaction : IDisposable
             if ((attributes & FileAttributes.Directory) != 0) ValidateExistingTree(entry);
         }
     }
+    /// <summary>Generates and validates the snapshot in staging. This method does not enforce OnIncomplete.</summary>
+    /// <exception cref="InvalidOperationException">Rendering was already attempted.</exception>
     public void Render(SolutionDocument document, BuildOptions options, CancellationToken cancellationToken = default)
     {
         if (renderStarted) throw new InvalidOperationException("An output transaction can render only once.");
@@ -92,6 +114,8 @@ public sealed class OutputTransaction : IDisposable
         }) + "\n");
         prepared = true;
     }
+    /// <summary>Replaces the entire destination using the validated snapshot. The previous directory is restored on a failed move when possible.</summary>
+    /// <exception cref="InvalidOperationException">Render has not succeeded or the snapshot was already committed.</exception>
     public void Commit()
     {
         if (committed) throw new InvalidOperationException("Output has already been committed.");
@@ -112,6 +136,7 @@ public sealed class OutputTransaction : IDisposable
             catch (UnauthorizedAccessException) { }
         }
     }
+    /// <summary>Deletes any uncommitted staging directory and releases the output lock.</summary>
     public void Dispose()
     {
         try { if (!committed && Directory.Exists(staging)) Directory.Delete(staging, true); }

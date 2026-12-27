@@ -15,8 +15,11 @@ public static class SiteRenderer
         ["json"] = new(_ => "api.json", (doc, _, path) => JsonRenderer.Render(doc, path))
     };
 
+    /// <summary>Checks an exact, lowercase format name.</summary>
     public static bool Supports(string? format) => format is not null && Formats.ContainsKey(format);
 
+    /// <summary>Writes the requested formats below a destination and returns their entry file paths.</summary>
+    /// <remarks>Use a fresh staging directory. The caller owns validation, cleanup and replacement.</remarks>
     public static IReadOnlyList<string> RenderSnapshot(SolutionDocument document, BuildOptions options,
         string destination, CancellationToken cancellationToken = default)
     {

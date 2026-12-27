@@ -89,6 +89,39 @@ HTML の全体検索と `inspect --query` は同じ検索式を使えます。�
 
 `--visibility`、`--verbose`、`--on-incomplete` は両コマンドで使えます。不完全な解析では `overwrite` の場合のみ警告付きで表示し、終了コードは 2 です。
 
+## 生成済みのAPIを調べる
+
+`inspect` は現在のプロジェクトを読み込みます。保存済みの出力を調べる場合は次のコマンドを使います。後者は MSBuild、プロジェクトのソース、カレントディレクトリの設定を読み込みません。
+
+```sh
+codedocs build MySolution.sln --format html --format json -o docs/api
+codedocs search docs/api "kind:method AND(param:Catalog.Book OR returns:Catalog.Book)" --json
+codedocs show docs/api Catalog.Book --limit 5
+codedocs uses docs/api Catalog.Book --json
+codedocs coverage docs/api
+codedocs diff docs/previous docs/api --json
+```
+
+| コマンド | 結果 |
+|---|---|
+| `search DIR QUERY` | シグネチャ、所属型、要約、ID。検索式は `inspect --query` と共通 |
+| `show DIR ID` | 指定した宣言の引数・戻り値・制約・属性・XMLコメント・参照先。型の場合はメンバ一覧も返す |
+| `uses DIR ID` | 参照する宣言を1件ずつ、参照理由とともに返す。メソッド本体は解析対象外 |
+| `coverage DIR` | 種別ごとの summary 記述数と総数。既定で暗黙生成を除外 |
+| `diff OLD NEW` | ID の追加・削除、シグネチャとシンボル属性の表示上の変化。同じ可視性・構成の出力で比較する |
+
+`DIR` には生成ルート、`api.json` または `assets/lookup.json.br` を指定できます。通常は生成ルートを指定してください。JSON形式を指定するとそのデータを使います。JSONを含まない検索対応HTMLは、CLI用の圧縮索引も生成します。設定の `html.snapshot` を false にすると圧縮索引を省略します。古い出力では `schemaVersion: 1` の `api.json` を使えます。記録されていない完全修飾名などは再生成が必要です。
+
+`ID` は検索結果の `id` をそのまま渡してください。一意な完全修飾名やHTMLアンカーも使えます。オーバーロードが複数あるときはIDで指定します。`show --json` では本体を `detail` に、所属メンバを `results` に返します。`coverage` 以外の既定ページサイズは20件です。`--offset` と `--limit` で変更できます。検索が0件でも有効なページを返します。Partial の出力を読むと終了コードは2です。
+
+`--implicit include|exclude|only` は上記5コマンドと `inspect` で使えます。通常は全件を保持します。コンパイラが補った宣言は `implicit:true`、生成ファイルに由来する宣言は `generated:true` で個別に検索できます。`kind` と `name` は検索に使える表記、`rawName` はコンパイラ上の名前です。通常の検索で使用する `param` と `returns` は表示名と完全修飾型名の両方に対応します。
+
+### 読み取り専用MCP
+
+MCPクライアントの起動コマンドに `codedocs`、引数に `["mcp", "/absolute/path/to/docs/api"]` を指定してください。stdioで動作し、起動時に選んだ出力を1回読み込みます。更新を反映するには再起動してください。
+
+利用できるツールは `search`（query）、`show`（id）、`uses`（id）です。いずれも `offset`、`limit`（1〜100、既定20）、`includeImplicit`（既定false）を受け取ります。プロジェクトのビルド、外部通信、書き込み、別のファイルの指定は行いません。XMLコメントを含む情報をクライアントに渡すので、共有してよい可視性の出力を選んでください。
+
 ## build オプション
 
 | オプション | 意味 |
@@ -96,6 +129,8 @@ HTML の全体検索と `inspect --query` は同じ検索式を使えます。�
 | `-o`, `--output <directory>` | 出力先。既定は `docs/api` |
 | `--format <html\|markdown\|json>` | 出力形式。複数回指定可能。既定は HTML |
 | `--visibility <public\|api\|non-private\|all>` | 出力する可視性。既定は `public` |
+| `--framework TFM` | MSBuild の TargetFramework を明示（例 `net10.0`）。inspect でも使用可 |
+| `--configuration NAME` | MSBuild の Configuration を明示（例 `Release`）。inspect でも使用可 |
 | `--single-file` | Markdown を `api.md` 1 ファイルに出力 |
 | `--on-incomplete <keep-existing\|overwrite\|fail>` | 不完全な Compilation の扱い |
 | `--clean` | CodeDocs が管理していない既存の出力ディレクトリも置換 |
@@ -133,6 +168,7 @@ HTML の全体検索と `inspect --query` は同じ検索式を使えます。�
   "analysis": { "onIncomplete": "keep-existing" },
   "html": {
     "search": true,
+    "snapshot": true,
     "density": "standard",
     "theme": "system",
     "sidebarWidth": 260,
@@ -147,13 +183,15 @@ HTML の全体検索と `inspect --query` は同じ検索式を使えます。�
 
 優先順位は「組込みの既定値 < 設定ファイル < CLI 引数」です。CLI の `--format` は設定ファイルの形式一覧を置き換えます。設定内の相対パスもカレントディレクトリ基準です。未知の設定キーや不正な値はエラーになります。
 
+分析設定の `analysis.framework` と `analysis.configuration` は省略するとSDKの既定に従います。対象がサポートする構成を指定してください。複数の構成を比較するときは別の出力先に生成します。
+
 ### HTML の閲覧設定
 
 `density` は `compact` / `standard` / `comfortable`、`theme` は `system` / `light` / `dark`、`sidebarWidth` は 200〜480px です。`wrap` はコードの折り返しを指定します。閲覧者は設定メニューから表示を変更できます。保存先はブラウザ内です。ローカルファイルでの保存やページ間の共有はブラウザに依存します。
 
 `preview: false` はプレビュー用データの生成を省略します。`pages` は補助ページの一覧です。空配列にすると補助ページを生成しません。`index` はアルファベット順の索引を指します。トップページは常に生成されます。
 
-概要文を追加する場合は、次のような `documentation` オブジェクトを設定に追加してください。各項目は省略できます。
+原稿は出力ディレクトリの外に置いてください。設定で指定した原稿が出力の置換で失われる場合は、`--clean` を指定しても拒否します。概要文を追加する場合は、次のような `documentation` オブジェクトを設定に追加してください。各項目は省略できます。
 
 ```json
 {
@@ -179,6 +217,7 @@ HTML の全体検索と `inspect --query` は同じ検索式を使えます。�
 HTML は `index.html` を直接開いて閲覧できます。検索、プレビュー、Explorer のデータは必要になった時点でローカルから読み込みます。JavaScript が無効でもページ間の移動、宣言と XML コメントの閲覧ができます。
 
 - `/` で全体検索、`.` でサイドバー内を検索できます。Contents はページ内目次、Explorer はプロジェクト別の型一覧です。
+- 型ページの Copy Markdown で表示中の宣言を、詳細の MD で1件の宣言をコピーできます。Filters の Origin で暗黙生成を絞り込めます。
 - 型ページではメンバの一覧と詳細を連動して絞り込めます。オーバーロードごとに個別リンクがあり、目次から移動すると絞り込み対象外のメンバも一時的に表示されます。
 - 内部リンクにカーソルを合わせるか、フォーカスして `Alt+Enter` を押すと宣言をプレビューできます。Uses は型を参照する宣言を用途別に表示します。メソッド本体の呼び出し関係は解析しません。
 

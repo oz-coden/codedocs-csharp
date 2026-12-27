@@ -28,7 +28,7 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
             Linked(NamespaceName(type.Namespace), "../" + HtmlPaths.Namespace(type.Namespace) + "#p-" + StableId.Anchor(project.Id)));
         if (type.ContainingTypeId is { } owner && api.Types.TryGetValue(owner, out var parent))
             b.Append(" / " + Linked(parent.Name, Link(owner)));
-        b.Append($"</div><h1 id=\"{type.Anchor}\"><span class=\"tag\">{E(ApiCatalog.Singular(type.Kind))}</span> {E(type.Name)}</h1>");
+        b.Append($"</div><h1 id=\"{type.Anchor}\"><span class=\"tag\">{E(SymbolKinds.Key(type))}</span> {E(type.Name)}</h1>");
         var bases = new Stack<string>();
         var visited = new HashSet<string> { type.Id };
         var current = type;
@@ -46,7 +46,7 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
         if (type.Interfaces.Count > 0)
             b.Append("<h2>Interfaces</h2>" + List(type.Interfaces.Select(i => Linked(i.Display, i.TargetId is null ? null : Link(i.TargetId)))));
         var uses = api.Uses[type.Id];
-        foreach (var related in uses.Where(u => u.Kind is "BaseType" or "Interface").GroupBy(u => u.Owner.Kind == "Interfaces"
+        foreach (var related in uses.Where(u => u.Kind is "BaseType" or "Interface").GroupBy(u => SymbolKinds.Of(u.Owner) == ApiKind.Interface
             ? "Derived Interfaces" : u.Kind == "BaseType" ? "Direct Subclasses" : "Implementing Types"))
             b.Append("<h2>" + related.Key + "</h2>" + List(related.Select(x => Linked(Qualified(x.Owner), Link(x.Owner.Id)))));
         if (options.Html.Pages.Contains("uses") && uses.Any())
@@ -81,12 +81,12 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
                 var caption = api.Entries[member.Id].Name;
                 if (member.GenericParameters.Count > 0)
                     caption += "<" + string.Join(", ", member.GenericParameters.Select(p => p.Name)) + ">";
-                if (member.Parameters.Count != 0 || member.Category is "Methods" or "Constructors")
+                if (member.Parameters.Count != 0 || SymbolKinds.Of(member) is ApiKind.Method or ApiKind.Extension or ApiKind.Constructor)
                     caption += "(" + string.Join(", ", member.Parameters.Select(p => (p.RefKind switch
                     {
                         "None" => "", "RefReadOnlyParameter" => "ref readonly ", _ => p.RefKind.ToLowerInvariant() + " "
                     }) + p.Type.Display)) + ")";
-                if (member.Category is "Operators" or "Conversions") caption = Presentation.Signature(member);
+                if (SymbolKinds.Of(member) is ApiKind.Operator or ApiKind.Conversion) caption = Presentation.Signature(member);
                 b.Append($"<article id=\"{member.Anchor}\"><h3><a href=\"#{member.Anchor}\">{E(caption)}</a><a href=\"#summary\" class=\"up\">↑ Summary</a></h3>");
                 b.Append(ObsoleteLabel(member) + Declaration(member));
                 if (member.IsPrimaryConstructor) b.Append("<p>Primary constructor.</p>");
@@ -113,10 +113,10 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
         var files = options.ShowDeclarationFiles
             ? E(System.Text.Json.JsonSerializer.Serialize(member.Declarations.Select(s => s.File))) : "[]";
         return $"""
-            <tr data-category="{E(ApiCatalog.Category(member))}" data-target="{member.Anchor}" data-access="{E(member.Accessibility)}"
-              data-flags="{E(string.Join(" ", member.Modifiers))}" data-obsolete="{entry.Obsolete}" data-files="{files}">
+            <tr data-category="{E(SymbolKinds.Category(member))}" data-target="{member.Anchor}" data-access="{E(member.Accessibility)}"
+              data-flags="{E(string.Join(" ", member.Modifiers))}" data-obsolete="{entry.Obsolete}" data-implicit="{entry.Implicit}" data-generated="{entry.Generated}" data-files="{files}">
               <td><code>{Parts(parts.Take(Math.Max(0, pivot)))}</code></td>
-              <th scope="row"><code>{name}</code>{(entry.Obsolete ? " <mark>Obsolete</mark>" : "")}</th>
+              <th scope="row"><code>{name}</code>{(entry.Implicit == true ? " <small>Implicit</small>" : "")}{(entry.Obsolete == true ? " <mark>Obsolete</mark>" : "")}</th>
               <td>{E(entry.Summary)}</td>
             </tr>
             """;

@@ -4,16 +4,26 @@ using static CodeDocs.Rendering.DocumentationContent;
 
 namespace CodeDocs.Rendering;
 
+/// <summary>Selects visible declarations. Project, namespace, type and member filters are exact and combine with AND.</summary>
 public sealed record OutlineQuery(string? Project, string? Namespace, string? Type, string? Member, bool TypesOnly)
 {
+    /// <summary>Optional structured query applied after exact filters.</summary>
     public string? Text { get; init; }
+    /// <summary>Exact ID from an earlier search, including its project key and overload signature.</summary>
     public string? Id { get; init; }
+    /// <summary>Number of matches to skip. Defaults to zero.</summary>
     public int Offset { get; init; }
+    /// <summary>Maximum number of returned declarations. Null returns all remaining matches.</summary>
     public int? Limit { get; init; }
+    /// <summary>True selects compiler-synthesized declarations. False excludes them. Null includes both.</summary>
+    public bool? Implicit { get; init; }
+    /// <summary>Emit a JSON page instead of a text outline.</summary>
     public bool Json { get; init; }
+    /// <summary>True when an explicit selection restricts the result.</summary>
     public bool HasFilter => Project != null || Namespace != null || Type != null || Member != null || Text != null || Id != null;
 }
 
+/// <summary>Writes filtered live declarations without producing a documentation directory.</summary>
 public static class OutlineRenderer
 {
     private sealed record Hit(ProjectDocument Project, TypeDocument Owner, string QualifiedName, SymbolDocument Symbol)
@@ -25,10 +35,11 @@ public static class OutlineRenderer
 
     private static IEnumerable<Hit> Ranked(SolutionDocument document, OutlineQuery query, CancellationToken token)
     {
-        var hits = Select(document, query, token).Where(h => query.Id == null || query.Id == h.Symbol.Id);
+        var hits = Select(document, query, token).Where(h => (query.Id == null || query.Id == h.Symbol.Id) &&
+            (query.Implicit == null || query.Implicit == h.Symbol.IsImplicitlyDeclared));
         if (query.Text is null) return hits;
         var matcher = new ApiQuery(query.Text);
-        return hits.Select(h => (Hit: h, Score: matcher.Score(SearchEntry.Create(h.Project, h.Owner, h.Symbol, ""))))
+        return hits.Select(h => (Hit: h, Score: matcher.Score(SearchEntry.Create(h.Project, h.Owner, h.Symbol))))
             .Where(x => x.Score > 0).OrderByDescending(x => x.Score).Select(x => x.Hit);
     }
 
@@ -45,7 +56,7 @@ public static class OutlineRenderer
             if (query.Type != null && query.Type != type.Name && query.Type != name) continue;
             if (query.TypesOnly)
             {
-                if (query.Member == null || type.Members.Any(m => m.Name == query.Member))
+                if (query.Member == null || type.Members.Any(m => m.Name == query.Member || (SymbolKinds.Of(m) == ApiKind.Constructor && type.Name == query.Member)))
                     yield return new(project, type, name, type);
                 continue;
             }
@@ -54,12 +65,15 @@ public static class OutlineRenderer
                 foreach (var member in group.Members)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (query.Member == null || query.Member == member.Name)
+                    if (query.Member == null || query.Member == member.Name || (SymbolKinds.Of(member) == ApiKind.Constructor && type.Name == query.Member))
                         yield return new(project, type, name, member);
                 }
         }
     }
 
+    /// <summary>Writes the requested page to the supplied writer.</summary>
+    /// <returns>Total matches before offset and limit. A page may be empty while this count is positive.</returns>
+    /// <exception cref="QueryException">The search expression is invalid.</exception>
     public static int Write(SolutionDocument document, OutlineQuery query, TextWriter output, CancellationToken cancellationToken = default)
     {
         var total = 0;
@@ -93,9 +107,10 @@ public static class OutlineRenderer
                 schemaVersion = 1, state = document.State.ToString(), total, offset = query.Offset,
                 results = page.Select(h => new
                 {
-                    id = h.Symbol.Id, name = h.Symbol.Name, project = h.Project.File,
+                    id = h.Symbol.Id, name = SearchEntry.Create(h.Project, h.Owner, h.Symbol).Name, rawName = h.Symbol.Name, project = h.Project.File,
                     type = h.QualifiedName, typeId = h.Owner.Id,
-                    kind = h.Symbol is MemberDocument member ? member.Category : h.Owner.Kind,
+                    kind = SymbolKinds.Key(h.Symbol),
+                    isImplicitlyDeclared = h.Symbol.IsImplicitlyDeclared, generated = h.Symbol.Declarations.Any(d => d.Generated),
                     signature = h.Signature, summary = h.Description,
                     references = h.Symbol.Declaration.Select(p => p.TargetId)
                         .Concat(h.Symbol.Documentation.References.Values)

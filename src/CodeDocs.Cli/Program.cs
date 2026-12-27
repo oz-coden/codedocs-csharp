@@ -3,21 +3,27 @@ using CodeDocs.Model;
 
 namespace CodeDocs.Cli;
 
+/// <summary>Runs builds, live inspection and offline queries.</summary>
 public static class Program
 {
+    /// <summary>Uses the current directory and standard process streams for one CLI invocation.</summary>
     public static async Task<int> Main(string[] args) => await RunAsync(args, Environment.CurrentDirectory, Console.Out, Console.Error);
 
+    /// <summary>Applies the incomplete-output policy before creating a transaction. Offline commands skip project loading.</summary>
+    /// <returns>Zero for success, one for failure or cancellation, two for partial analysis, three for usage errors or an unmatched filtered live query.</returns>
     public static async Task<int> RunAsync(string[] args, string currentDirectory, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         if (args.SequenceEqual(new[] { "--version" })) { await output.WriteLineAsync("CodeDocs.CSharp " + ProductInfo.Version); return 0; }
-        if (args.SequenceEqual(new[] { "--help" }) || args is ["build" or "inspect", "--help"])
+        if (args.SequenceEqual(new[] { "--help" }) || args is [_, "--help"] && (args[0] is "build" or "inspect" || SnapshotCommands.Supports(args[0])))
         { await output.WriteLineAsync(Help); return 0; }
         BuildOptions? options = null;
         try
         {
+            if (args.Length > 0 && SnapshotCommands.Supports(args[0]))
+                return await SnapshotCommands.RunAsync(args, currentDirectory, output, cancellationToken);
             var command = Configuration.Parse(args, currentDirectory);
             options = command.Options;
-            var document = await WorkspaceLoader.LoadAsync(options.Input, options.Visibility, cancellationToken);
+            var document = await WorkspaceLoader.LoadAsync(options.Input, options.Visibility, cancellationToken, options.Framework, options.Configuration);
             var inspect = command.Query != null;
             await (inspect ? error : output).WriteLineAsync($"Projects: {document.Projects.Count}\nTypes: {document.Types.Count}\nMembers: {document.Types.Sum(t => t.Members.Count)}\nWarnings: {document.Diagnostics.Count(d => d.Severity == "Warning")}\nCompilation errors: {document.Diagnostics.Count(d => d.Severity == "Error")}\nAnalysis: {document.State}");
             foreach (var diagnostic in document.Diagnostics.Where(d => options.Verbose || d.Severity == "Error"))
@@ -45,7 +51,7 @@ public static class Program
             return document.State == AnalysisState.Success ? 0 : 2;
         }
         catch (CodeDocs.Rendering.QueryException e) { await error.WriteLineAsync(e.Message); return 3; }
-        catch (System.Text.RegularExpressions.RegexMatchTimeoutException) when (args.FirstOrDefault() == "inspect")
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException) when (args.FirstOrDefault() is "inspect" or "search")
         { await error.WriteLineAsync("Query timed out."); return 3; }
         catch (ArgumentExceptionWithUsage e) { await error.WriteLineAsync(e.Message); return 3; }
         catch (OperationCanceledException) { await error.WriteLineAsync("Generation cancelled; existing output was kept."); return 1; }
@@ -58,15 +64,24 @@ public static class Program
     private const string Help = """
         CodeDocs.CSharp — compiler-oriented C# API documentation
 
-        codedocs build [input.sln|input.csproj] [options]
+        codedocs build [input.sln|input.csproj] [--framework TFM] [--configuration NAME] [options]
+        codedocs search SNAPSHOT QUERY       Search saved declarations without running MSBuild
+        codedocs show SNAPSHOT ID            Show one declaration and a page of its members
+        codedocs uses SNAPSHOT ID            Find references in visible declarations and documentation
+        codedocs coverage SNAPSHOT           Count XML summaries (excludes implicit symbols by default)
+        codedocs diff OLD NEW                Compare IDs, signatures and attributes
+        codedocs mcp SNAPSHOT                Serve read-only search, show and uses over stdio
+        SNAPSHOT is a build directory, api.json or lookup.json.br.
+        Offline queries support --json and --implicit include|exclude|only.
+        Except coverage, offline queries support --offset N and --limit N (default 20).
 
         codedocs inspect [input.sln|input.csproj] [--types-only] [--project NAME] [--namespace NAME] [--type NAME] [--member NAME]
-                         [--query TEXT] [--id ID] [--limit N] [--offset N] [--json]
+                         [--query TEXT] [--implicit include|exclude|only] [--id ID] [--limit N] [--offset N] [--json]
         inspect writes declarations to stdout and diagnostics to stderr. Filters combine with AND.
         --query searches names, signatures and XML summaries. Use uppercase AND, OR, NOT,
         parentheses, quoted phrases, or /pattern/i. Adjacent terms are ANDed.
         Fields: name, kind, project, namespace, scope, summary, signature, returns, param,
-        static, async, obsolete, extends, implements, attribute. Example: "kind:method param:int".
+        static, async, obsolete, implicit, generated, extends, implements, attribute. Example: "kind:method param:int".
         Other filters are exact and case-sensitive. --id selects a symbol using its JSON id.
         --offset skips N matches. --limit returns at most N matches (default: all).
         --json writes a compact result page with IDs, internal references and total count.
