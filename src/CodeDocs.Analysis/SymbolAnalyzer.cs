@@ -79,7 +79,13 @@ internal sealed class AnalysisSession
                 (unit.Compilation.Options as CSharpCompilationOptions)?.NullableContextOptions.ToString() ?? "Unknown",
                 parse?.PreprocessorSymbolNames.Order(StringComparer.Ordinal).ToArray() ?? [],
                 unit.Compilation.References.Select(r => r.Display is null ? "<compilation>" : Path.GetFileName(r.Display)).Order(StringComparer.Ordinal).ToArray(),
-                Attributes(unit.Compilation.Assembly), projectTypes.Select(t => t.Id).ToArray()));
+                Attributes(unit.Compilation.Assembly), projectTypes.Select(t => t.Id).ToArray())
+            {
+                AssemblyVersion = unit.Compilation.Assembly.Identity.Version.ToString(),
+                ReferencedProjectIds = unit.Compilation.References.OfType<CompilationReference>()
+                    .SelectMany(r => units.Where(u => ReferenceEquals(u.Compilation, r.Compilation)))
+                    .Select(ProjectId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray()
+            });
         }
         var orderedTypes = types.OrderBy(t => t.Id, StringComparer.Ordinal).ToArray();
         var orderedDiagnostics = diagnostics.Select(d => d with { Message = d.Message.Replace(root + Path.DirectorySeparatorChar, "", StringComparison.Ordinal) }).Distinct().OrderBy(d => d.File, StringComparer.Ordinal).ThenBy(d => d.Line).ThenBy(d => d.Code, StringComparer.Ordinal).ThenBy(d => d.Message, StringComparer.Ordinal).ToArray();

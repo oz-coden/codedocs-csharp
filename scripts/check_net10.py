@@ -25,10 +25,13 @@ public sealed class Book
     public string Title { get; set => field = value.Trim(); } = "";
     public int Find(int index) => index;
     public string Find(string name) => name;
+    public T Echo<T>(string name, T value) => value;
     public Other Related => new();
     public string Alias => HiddenValue();
     public readonly string Field = HiddenValue();
     public const int Limit = 7;
+    [System.Obsolete("Use Title instead", true)]
+    public void Legacy() { }
     private static string HiddenValue() => "implementation";
     private void HiddenOperation() { }
 }
@@ -43,9 +46,23 @@ public partial class Other
     public partial event System.Action Changed { add { } remove { } }
 }
 """, encoding="utf-8")
+        (root / "intro.md").write_text("# Catalog guide\nRead {@link Book}. <script>bad()</script>", encoding="utf-8")
+        (root / "codedocs.json").write_text(json.dumps({
+            "documentation": {"overview": "intro.md"},
+            "html": {"density": "compact", "theme": "dark", "sidebarWidth": 300}
+        }), encoding="utf-8")
         subprocess.run(["dotnet", "build", str(project), "-c", "Release"], check=True)
         subprocess.run([str(tool), "build", str(project), "--format", "markdown",
-                        "--format", "html", "--format", "json", "--single-file", "-o", str(root / "docs")], check=True)
+                        "--format", "html", "--format", "json", "--single-file", "-o", str(root / "docs")], check=True, cwd=root)
+        html = root / "docs/html"
+        home = (html / "index.html").read_text(encoding="utf-8")
+        assert 'data-density="compact"' in home and 'data-theme="dark"' in home
+        assert 'Catalog guide' in home and 'Book</a>' in home and '<script>bad()' not in home
+        assert 'href="alphabetical.html"' in home
+        alphabet = (html / "alphabetical.html").read_text(encoding="utf-8")
+        assert "<h1>Index</h1>" in alphabet and "Echo" in alphabet
+        assert (html / "constants.html").exists() and (html / "obsolete.html").exists()
+        assert not (html / "extensions.html").exists()
         result = (root / "docs" / "markdown" / "api.md").read_text(encoding="utf-8")
         for expected in ("Book", "Title", "Display label for the catalog"):
             if expected not in result:
@@ -96,6 +113,15 @@ public partial class Other
         related, = page("--member", "Related")["results"]
         assert other["id"] in related["references"], related
         assert page("--id", other["id"])["results"][0]["type"] == "Catalog.Other"
+        cases = json.loads(Path(__file__).with_name("search_cases.json").read_text(encoding="utf-8"))
+        for q, names in cases:
+            result = page("--query", q)
+            assert [r["name"] for r in result["results"]] == names, (q, result)
+        for invalid in ("unknown:field", "name:/[/", "name:/find/g", "(Find OR", "NOT"):
+            assert not inspect("--query", invalid, expected=3)
+        if "--browser" in sys.argv:
+            from check_html import check
+            check(html, cases)
         assert before == snapshot()
         for hidden in ("HiddenOperation", "HiddenValue", "value.Trim"):
             assert hidden not in detail and all(hidden.encode() not in data for data in before.values()), hidden

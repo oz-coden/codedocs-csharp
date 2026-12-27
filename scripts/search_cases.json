@@ -1,0 +1,9 @@
+[
+  ["kind:method param:int NOT static:true", ["Find"]],
+  ["name:/^find$/i (returns:string OR returns:int)", ["Find", "Find"]],
+  ["Find(int)", ["Find"]],
+  ["summary:\"display label\"", ["Title"]],
+  ["kind:property returns:Other", ["Related"]],
+  ["kind:method obsolete:true", ["Legacy"]],
+  ["kind:property NOT (name:Title OR name:Related OR name:Count)", ["Alias"]]
+]

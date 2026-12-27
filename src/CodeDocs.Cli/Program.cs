@@ -44,6 +44,9 @@ public static class Program
             await output.WriteLineAsync("Output: " + options.Output);
             return document.State == AnalysisState.Success ? 0 : 2;
         }
+        catch (CodeDocs.Rendering.QueryException e) { await error.WriteLineAsync(e.Message); return 3; }
+        catch (System.Text.RegularExpressions.RegexMatchTimeoutException) when (args.FirstOrDefault() == "inspect")
+        { await error.WriteLineAsync("Query timed out."); return 3; }
         catch (ArgumentExceptionWithUsage e) { await error.WriteLineAsync(e.Message); return 3; }
         catch (OperationCanceledException) { await error.WriteLineAsync("Generation cancelled; existing output was kept."); return 1; }
         catch (Exception e)
@@ -60,7 +63,10 @@ public static class Program
         codedocs inspect [input.sln|input.csproj] [--types-only] [--project NAME] [--namespace NAME] [--type NAME] [--member NAME]
                          [--query TEXT] [--id ID] [--limit N] [--offset N] [--json]
         inspect writes declarations to stdout and diagnostics to stderr. Filters combine with AND.
-        --query matches a substring of a name, signature or XML summary, ignoring case.
+        --query searches names, signatures and XML summaries. Use uppercase AND, OR, NOT,
+        parentheses, quoted phrases, or /pattern/i. Adjacent terms are ANDed.
+        Fields: name, kind, project, namespace, scope, summary, signature, returns, param,
+        static, async, obsolete, extends, implements, attribute. Example: "kind:method param:int".
         Other filters are exact and case-sensitive. --id selects a symbol using its JSON id.
         --offset skips N matches. --limit returns at most N matches (default: all).
         --json writes a compact result page with IDs, internal references and total count.

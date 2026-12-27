@@ -21,15 +21,15 @@ public static class OutlineRenderer
         public string Signature => Presentation.Signature(Symbol).ReplaceLineEndings(" ");
         public string Description => Summary(Symbol.Documentation).ReplaceLineEndings(" ");
 
-        public bool Matches(OutlineQuery query)
-        {
-            if (query.Id != null && query.Id != Symbol.Id) return false;
-            if (query.Text is not { } text) return true;
-            var name = Symbol is TypeDocument ? QualifiedName : Symbol.Name;
-            return name.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-                Signature.Contains(text, StringComparison.OrdinalIgnoreCase) ||
-                Description.Contains(text, StringComparison.OrdinalIgnoreCase);
-        }
+    }
+
+    private static IEnumerable<Hit> Ranked(SolutionDocument document, OutlineQuery query, CancellationToken token)
+    {
+        var hits = Select(document, query, token).Where(h => query.Id == null || query.Id == h.Symbol.Id);
+        if (query.Text is null) return hits;
+        var matcher = new ApiQuery(query.Text);
+        return hits.Select(h => (Hit: h, Score: matcher.Score(SearchEntry.Create(h.Project, h.Owner, h.Symbol, ""))))
+            .Where(x => x.Score > 0).OrderByDescending(x => x.Score).Select(x => x.Hit);
     }
 
     private static IEnumerable<Hit> Select(SolutionDocument document, OutlineQuery query, CancellationToken token)
@@ -66,9 +66,9 @@ public static class OutlineRenderer
         var written = 0;
         var page = new List<Hit>();
         string? owner = null;
-        foreach (var hit in Select(document, query, cancellationToken))
+        foreach (var hit in Ranked(document, query, cancellationToken))
         {
-            if (!hit.Matches(query)) continue;
+            cancellationToken.ThrowIfCancellationRequested();
             if (total++ < query.Offset || written >= (query.Limit ?? int.MaxValue)) continue;
             if (query.Json) page.Add(hit);
             else
