@@ -7,8 +7,10 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace CodeDocs.Analysis;
 
+/// <summary>Projects Roslyn compilations into a shared documentation model using the requested visibility.</summary>
 public sealed class SymbolAnalyzer(IReadOnlyList<CompilationUnit> units, string root, Visibility visibility)
 {
+    /// <summary>Builds a fresh symbol index and returns a deterministic snapshot. Ambiguous IDs are diagnosed and omitted.</summary>
     public SolutionDocument Analyze(string input, IEnumerable<DiagnosticDocument>? initialDiagnostics = null) =>
         new AnalysisSession(units, root, visibility).Analyze(input, initialDiagnostics);
 }

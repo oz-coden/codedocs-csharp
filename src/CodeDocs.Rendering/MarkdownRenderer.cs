@@ -7,8 +7,10 @@ using static CodeDocs.Rendering.MarkdownMarkup;
 
 namespace CodeDocs.Rendering;
 
+/// <summary>Renders single-file or multi-file Markdown from the semantic model.</summary>
 public static class MarkdownRenderer
 {
+    /// <summary>Writes api.md or README.md and supporting files to a fresh directory. The caller handles replacement and incomplete analysis.</summary>
     public static void Render(SolutionDocument doc, BuildOptions options, string directory)
     {
         var links = new SymbolLinks(doc, t => options.SingleFile ? "" : "types/" + t.Anchor + ".md");

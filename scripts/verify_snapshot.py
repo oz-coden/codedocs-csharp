@@ -83,7 +83,15 @@ def validate(root):
     else:
         assert (root / "markdown/README.md").is_file()
         assert len(list((root / "markdown/types").glob("*.md"))) == len(types)
+    if model.get("visibility") == "Public":
+        assert all(t["documentation"]["xml"] for t in types), "A public type lacks XML documentation"
+        for t in types:
+            for member in t["members"]:
+                if member["category"] == "Methods" and not member["isImplicitlyDeclared"]:
+                    assert member["documentation"]["xml"], member["id"]
     result = {
+        "documented_types": sum(bool(t["documentation"]["xml"]) for t in types),
+        "documented_members": sum(bool(m["documentation"]["xml"]) for t in types for m in t["members"]),
         "projects": len(model["projects"]), "namespaces": len(model["namespaces"]),
         "types": len(types), "members": len(symbols) - len(types), "html_pages": len(pages),
         "html_links_checked": links, "search_entries": len(search),

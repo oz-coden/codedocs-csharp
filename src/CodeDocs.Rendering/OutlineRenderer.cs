@@ -4,18 +4,26 @@ using static CodeDocs.Rendering.DocumentationContent;
 
 namespace CodeDocs.Rendering;
 
+/// <summary>Selects visible declarations. Project, namespace, type and member filters are exact and combine with AND.</summary>
 public sealed record OutlineQuery(string? Project, string? Namespace, string? Type, string? Member, bool TypesOnly)
 {
+    /// <summary>Optional structured query applied after exact filters.</summary>
     public string? Text { get; init; }
+    /// <summary>Exact ID from an earlier search, including its project key and overload signature.</summary>
     public string? Id { get; init; }
+    /// <summary>Number of matches to skip. Defaults to zero.</summary>
     public int Offset { get; init; }
+    /// <summary>Maximum number of returned declarations. Null returns all remaining matches.</summary>
     public int? Limit { get; init; }
     /// <summary>True selects compiler-synthesized declarations. False excludes them. Null includes both.</summary>
     public bool? Implicit { get; init; }
+    /// <summary>Emit a JSON page instead of a text outline.</summary>
     public bool Json { get; init; }
+    /// <summary>True when an explicit selection restricts the result.</summary>
     public bool HasFilter => Project != null || Namespace != null || Type != null || Member != null || Text != null || Id != null;
 }
 
+/// <summary>Writes filtered live declarations without producing a documentation directory.</summary>
 public static class OutlineRenderer
 {
     private sealed record Hit(ProjectDocument Project, TypeDocument Owner, string QualifiedName, SymbolDocument Symbol)
@@ -63,6 +71,9 @@ public static class OutlineRenderer
         }
     }
 
+    /// <summary>Writes the requested page to the supplied writer.</summary>
+    /// <returns>Total matches before offset and limit. A page may be empty while this count is positive.</returns>
+    /// <exception cref="QueryException">The search expression is invalid.</exception>
     public static int Write(SolutionDocument document, OutlineQuery query, TextWriter output, CancellationToken cancellationToken = default)
     {
         var total = 0;

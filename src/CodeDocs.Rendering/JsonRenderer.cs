@@ -56,12 +56,14 @@ public static class JsonRenderer
         };
     }
 
+    /// <summary>Returns a versioned JSON export of the visible API, diagnostics and analysis settings.</summary>
     public static string Serialize(SolutionDocument document) => JsonSerializer.Serialize(new
     {
         SchemaVersion = 1, document.Name, document.Input, document.ToolVersion, document.State, document.Visibility, document.Framework, document.Configuration,
         document.Projects, document.Namespaces, document.Types, document.Diagnostics
     }, Options);
 
+    /// <summary>Writes api.json for offline queries and structured consumers.</summary>
     public static void Render(SolutionDocument document, string directory) =>
         RenderOutput.Write(directory, "api.json", Serialize(document));
 }

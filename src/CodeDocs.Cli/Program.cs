@@ -3,10 +3,14 @@ using CodeDocs.Model;
 
 namespace CodeDocs.Cli;
 
+/// <summary>Runs builds, live inspection and offline queries.</summary>
 public static class Program
 {
+    /// <summary>Uses the current directory and standard process streams for one CLI invocation.</summary>
     public static async Task<int> Main(string[] args) => await RunAsync(args, Environment.CurrentDirectory, Console.Out, Console.Error);
 
+    /// <summary>Applies the incomplete-output policy before creating a transaction. Offline commands skip project loading.</summary>
+    /// <returns>Zero for success, one for failure or cancellation, two for partial analysis, three for usage errors or an unmatched filtered live query.</returns>
     public static async Task<int> RunAsync(string[] args, string currentDirectory, TextWriter output, TextWriter error, CancellationToken cancellationToken = default)
     {
         if (args.SequenceEqual(new[] { "--version" })) { await output.WriteLineAsync("CodeDocs.CSharp " + ProductInfo.Version); return 0; }

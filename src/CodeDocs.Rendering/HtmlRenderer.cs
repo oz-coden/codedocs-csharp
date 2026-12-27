@@ -5,8 +5,10 @@ using static CodeDocs.Rendering.HtmlMarkup;
 
 namespace CodeDocs.Rendering;
 
+/// <summary>Renders a static HTML reference with local assets from the semantic model.</summary>
 public static class HtmlRenderer
 {
+    /// <summary>Writes index.html and supporting files to a fresh directory. The caller handles replacement and incomplete analysis.</summary>
     public static void Render(SolutionDocument doc, BuildOptions options, string directory)
     {
         var api = new ApiCatalog(doc);

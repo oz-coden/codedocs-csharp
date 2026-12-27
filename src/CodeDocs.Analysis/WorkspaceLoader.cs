@@ -6,8 +6,12 @@ using Microsoft.CodeAnalysis.MSBuild;
 
 namespace CodeDocs.Analysis;
 
+/// <summary>Loads trusted C# projects and solutions using the installed SDK and restored dependencies.</summary>
 public static class WorkspaceLoader
 {
+    /// <summary>Evaluates a project or solution, including project references, and collects visible API declarations.</summary>
+    /// <returns>Check State before publishing. Compilation errors produce Partial. Workspace failures can produce Fatal or throw.</returns>
+    /// <remarks>Framework and configuration override MSBuild properties only when supplied. Project evaluation can run build logic.</remarks>
     public static Task<SolutionDocument> LoadAsync(string input, Visibility visibility, CancellationToken cancellationToken = default, string? framework = null, string? configuration = null)
     {
         if (!MSBuildLocator.IsRegistered) MSBuildLocator.RegisterDefaults();
@@ -59,4 +63,5 @@ public static class WorkspaceLoader
     }
 }
 
+/// <summary>A Roslyn compilation with its workspace name and root-relative project path.</summary>
 public sealed record CompilationUnit(string Name, string File, Compilation Compilation);

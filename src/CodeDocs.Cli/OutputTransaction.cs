@@ -4,6 +4,8 @@ using CodeDocs.Rendering;
 
 namespace CodeDocs.Cli;
 
+/// <summary>Stages a complete snapshot under an exclusive output lock. Use one instance per build and always dispose it.</summary>
+/// <remarks>Check the analysis state and incomplete-output policy first. Call Render once, check cancellation, then Commit.</remarks>
 public sealed class OutputTransaction : IDisposable
 {
     private const int MarkerVersion = 1;
@@ -15,6 +17,8 @@ public sealed class OutputTransaction : IDisposable
     private bool renderStarted;
     private bool prepared;
 
+    /// <summary>Checks the destination and reserves a sibling staging directory. Existing unmanaged output requires Clean.</summary>
+    /// <exception cref="ArgumentExceptionWithUsage">The destination is protected or unmanaged.</exception>
     public OutputTransaction(BuildOptions options)
     {
         destination = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.Output));
@@ -92,6 +96,8 @@ public sealed class OutputTransaction : IDisposable
             if ((attributes & FileAttributes.Directory) != 0) ValidateExistingTree(entry);
         }
     }
+    /// <summary>Generates and validates the snapshot in staging. This method does not enforce OnIncomplete.</summary>
+    /// <exception cref="InvalidOperationException">Rendering was already attempted.</exception>
     public void Render(SolutionDocument document, BuildOptions options, CancellationToken cancellationToken = default)
     {
         if (renderStarted) throw new InvalidOperationException("An output transaction can render only once.");
@@ -108,6 +114,8 @@ public sealed class OutputTransaction : IDisposable
         }) + "\n");
         prepared = true;
     }
+    /// <summary>Replaces the entire destination using the validated snapshot. The previous directory is restored on a failed move when possible.</summary>
+    /// <exception cref="InvalidOperationException">Render has not succeeded or the snapshot was already committed.</exception>
     public void Commit()
     {
         if (committed) throw new InvalidOperationException("Output has already been committed.");
@@ -128,6 +136,7 @@ public sealed class OutputTransaction : IDisposable
             catch (UnauthorizedAccessException) { }
         }
     }
+    /// <summary>Deletes any uncommitted staging directory and releases the output lock.</summary>
     public void Dispose()
     {
         try { if (!committed && Directory.Exists(staging)) Directory.Delete(staging, true); }

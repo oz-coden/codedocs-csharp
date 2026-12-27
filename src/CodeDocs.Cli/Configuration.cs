@@ -4,8 +4,11 @@ using CodeDocs.Model;
 
 namespace CodeDocs.Cli;
 
+/// <summary>Reports an invalid argument or configuration value to the CLI.</summary>
 public sealed class ArgumentExceptionWithUsage(string message) : Exception(message);
+/// <summary>A resolved build plan with an optional live inspection query.</summary>
 public sealed record Command(BuildOptions Options, CodeDocs.Rendering.OutlineQuery? Query);
+/// <summary>Combines built-in defaults, codedocs.json and explicit command-line overrides.</summary>
 public static class Configuration
 {
     private sealed record Config
@@ -47,6 +50,8 @@ public static class Configuration
         };
     }
 
+    /// <summary>Resolves build or inspect inputs relative to the specified directory and validates options.</summary>
+    /// <exception cref="ArgumentExceptionWithUsage">Input discovery failed or an option is invalid.</exception>
     public static Command Parse(string[] args, string currentDirectory)
     {
         if (args.Length == 0 || args[0] is not ("build" or "inspect")) throw new ArgumentExceptionWithUsage("Expected: codedocs build|inspect [input] [options].");
