@@ -5,6 +5,12 @@ using CodeDocs.Model;
 
 namespace CodeDocs.Rendering;
 
+internal static class JsonVersions
+{
+    public const int Api = 1;
+    public const int Query = 1;
+}
+
 /// <summary>Serializes the semantic model without presentation-specific transformations.</summary>
 public static class JsonRenderer
 {
@@ -30,7 +36,7 @@ public static class JsonRenderer
         [typeof(DocumentationComment)] = ["RawXml", "Xml", "References", "InheritedFrom", "Sections", "Inheritances"],
         [typeof(DiagnosticDocument)] = ["Severity", "Code", "Message", "File", "Line"],
         [typeof(InheritedMemberDocument)] = ["DeclaringType", "TypeId", "Name", "MemberId", "Category"],
-        [typeof(MemberDocument)] = ["Category", "ValueType", "Parameters", "ExplicitImplementations", "Accessors", "AccessorDetails", "ConstantValue", "Constant", "ReturnRefKind", "IsExtensionMethod", "ExtensionTarget", "IsPrimaryConstructor", "Id", "DocumentationId", "Name", "Accessibility", "Declaration", "Modifiers", "Declarations", "Attributes", "Documentation", "GenericParameters", "Relationships", "IsImplicitlyDeclared", "Anchor"],
+        [typeof(MemberDocument)] = ["Category", "ValueType", "Parameters", "ExplicitImplementations", "Accessors", "AccessorDetails", "ConstantValue", "Constant", "ReturnRefKind", "IsExtensionMethod", "ExtensionTypeParameters", "ExtensionReceiver", "ExtensionTarget", "IsPrimaryConstructor", "Id", "DocumentationId", "Name", "Accessibility", "Declaration", "Modifiers", "Declarations", "Attributes", "Documentation", "GenericParameters", "Relationships", "IsImplicitlyDeclared", "Anchor"],
         [typeof(TypeDocument)] = ["Namespace", "ProjectId", "Kind", "ContainingTypeId", "BaseType", "Interfaces", "Members", "InheritedMembers", "DelegateSignature", "Id", "DocumentationId", "Name", "Accessibility", "Declaration", "Modifiers", "Declarations", "Attributes", "Documentation", "GenericParameters", "Relationships", "IsImplicitlyDeclared", "Anchor"],
         [typeof(NamespaceDocument)] = ["Name", "TypeIds"],
         [typeof(ProjectDocument)] = ["Id", "Name", "File", "AssemblyName", "TargetFramework", "LanguageVersion", "NullableContext", "PreprocessorSymbols", "References", "Attributes", "TypeIds", "ReferencedProjectIds", "AssemblyVersion"],
@@ -59,7 +65,7 @@ public static class JsonRenderer
     /// <summary>Returns a versioned JSON export of the visible API, diagnostics and analysis settings.</summary>
     public static string Serialize(SolutionDocument document) => JsonSerializer.Serialize(new
     {
-        SchemaVersion = 1, document.Name, document.Input, document.ToolVersion, document.State, document.Visibility, document.Framework, document.Configuration,
+        SchemaVersion = JsonVersions.Api, document.Name, document.Input, document.ToolVersion, document.State, document.Visibility, document.Framework, document.Configuration,
         document.Projects, document.Namespaces, document.Types, document.Diagnostics
     }, Options);
 

@@ -12,7 +12,7 @@ C# の `.sln` / `.csproj` を Roslyn・MSBuild で静的解析し、API ドキ�
 - 解析対象のビルドに必要な SDK・ワークロード・参照アセンブリ
 - HTML の閲覧: 最新のブラウザ
 
-Roslyn 5.0 を使用します。C# 13 の回帰テストを維持し、C# 14 は `field` を使うプロパティを含むプロジェクトで検証します。新しい構文の表示範囲は [対応範囲](docs/support.md) を参照してください。解析前に対象プロジェクトの依存関係を `dotnet restore` で復元してください。MSBuild はプロジェクトの設定を評価するため、信頼できるプロジェクトを入力してください。
+Roslyn 5.0 を使用します。C# 13 の回帰テストを維持し、C# 14 の `field`、partial プロパティ・イベント、拡張ブロックを検証しています。新しい構文の表示範囲は [対応範囲](docs/support.md) を参照してください。解析前に対象プロジェクトの依存関係を `dotnet restore` で復元してください。MSBuild はプロジェクトの設定を評価するため、信頼できるプロジェクトを入力してください。
 
 ## ビルドとインストール
 
@@ -115,6 +115,10 @@ codedocs diff docs/previous docs/api --json
 `ID` は検索結果の `id` をそのまま渡してください。一意な完全修飾名やHTMLアンカーも使えます。オーバーロードが複数あるときはIDで指定します。`show --json` では本体を `detail` に、所属メンバを `results` に返します。`coverage` 以外の既定ページサイズは20件です。`--offset` と `--limit` で変更できます。検索が0件でも有効なページを返します。Partial の出力を読むと終了コードは2です。
 
 `--implicit include|exclude|only` は上記5コマンドと `inspect` で使えます。通常は全件を保持します。コンパイラが補った宣言は `implicit:true`、生成ファイルに由来する宣言は `generated:true` で個別に検索できます。`kind` と `name` は検索に使える表記、`rawName` はコンパイラ上の名前です。通常の検索で使用する `param` と `returns` は表示名と完全修飾型名の両方に対応します。
+
+### JSON 契約
+
+保存用の [api.json](schemas/api-v1.schema.json) と、CLI・MCP の[照会結果](schemas/query-v1.schema.json)には、別々の JSON Schema を提供しています。`schemaVersion` を確認し、照会では `command` に応じて応答を解釈してください。版の扱い、必須項目、空の結果や部分解析の扱いは [JSON 契約 v1](docs/json-contract.md) にまとめています。
 
 ### 読み取り専用MCP
 
@@ -228,6 +232,8 @@ Markdown のシグネチャは C# のコードブロックで表示し、その�
 class / struct / readonly・ref struct / record / record struct / interface / enum / delegate / nested type と、constructor・primary constructor・method・property・indexer・field・event・operator・conversion・明示的インターフェイス実装を扱います。
 
 nullable、dynamic、名前付き tuple、ポインタ、ref / in / out、params、既定値、init、accessor の可視性、ジェネリック制約・変性、属性を保持します。partial 宣言は型として統合し、宣言元の情報も残します。Compilation に含まれる生成コードや record の生成 API を暗黙に除外しません。
+
+C# 14 の拡張ブロックは、定義した静的クラスのページから参照できます。拡張プロパティと演算子はそれぞれの分類を維持します。Extension Members には従来の拡張メソッドとブロックで追加したメンバが並びます。record の位置パラメーターに書いた `<param>` も、コンパイラが対応するプロパティに付与した説明として読めます。
 
 内部リンクは解析対象に含まれるシンボルだけに生成します。参照先が複数あり特定できない場合はリンクを省略し、`CDREF001`（メタデータ）または `CDREF002`（XML の cref）を報告します。BCL や NuGet の型は表示しますが、外部 URL を推測しません。継承メンバは元のメンバへの参照として表示します。
 

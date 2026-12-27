@@ -1,0 +1,55 @@
+name: Interoperability
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/interop.yml'
+      - 'scripts/interop/**'
+  pull_request:
+    paths:
+      - 'src/**'
+      - '.github/workflows/interop.yml'
+      - 'scripts/interop/**'
+permissions:
+  contents: read
+jobs:
+  external:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: NetTopologySuite/NetTopologySuite
+          ref: 97d26b92586448b52d5a4f0c060217f94f882c75 # v2.6.0
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install CLI and client
+        run: |
+          dotnet pack src/CodeDocs.Cli -c Release -o artifacts/packages
+          version=$(dotnet msbuild src/CodeDocs.Cli/CodeDocs.Cli.csproj -getProperty:Version)
+          dotnet tool install --tool-path artifacts/tool CodeDocs.CSharp --version "$version" --add-source ./artifacts/packages
+          python -m pip install -q mcp==1.26.0
+      - name: Measure pinned public library
+        run: |
+          project=upstream/src/NetTopologySuite/NetTopologySuite.csproj
+          dotnet restore "$project"
+          /usr/bin/time -f 'Generation %e s, peak RSS %M KiB' artifacts/tool/codedocs build "$project" \
+            --configuration Release --framework netstandard2.1 --format html --format json --format markdown -o artifacts/library
+          du -sh artifacts/library/*
+          /usr/bin/time -f 'Cold query %e s, peak RSS %M KiB' artifacts/tool/codedocs coverage artifacts/library
+      - name: Exercise MCP client using only generated output
+        run: python scripts/interop/check_client.py artifacts/tool/codedocs artifacts/library
+      - name: Verify the public contract and run a separate consumer
+        run: |
+          python scripts/interop/check_library.py artifacts/library
+          dotnet build upstream/src/NetTopologySuite/NetTopologySuite.csproj --no-restore -f netstandard2.1 -c Release -o "$RUNNER_TEMP/library" -clp:ErrorsOnly
+          dotnet run --project scripts/interop/Consumer.csproj -c Release -p:LibraryPath="$RUNNER_TEMP/library/NetTopologySuite.dll"

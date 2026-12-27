@@ -10,6 +10,7 @@ a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
 [hidden],html:not(.on) .js{display:none!important}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;width:18px;height:18px;vertical-align:middle;flex:none}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .skip{position:fixed;left:10px;top:-100px;background:var(--bg);padding:10px;z-index:5}.skip:focus{top:6px}
 header,.brand,.product,.controls,.density,.theme,.switch,.head,.tabs,.filter,.snippet,h1,article h3{display:flex;align-items:center}
 header{padding:0 2%;gap:16px;position:sticky;top:0;z-index:4;height:var(--bar);background:var(--bg);border-bottom:1px solid var(--line)}

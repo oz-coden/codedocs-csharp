@@ -10,7 +10,7 @@ internal sealed class VisibilityPolicy(Visibility visibility)
         if (visibility == Visibility.All) return true;
         if (symbol is INamedTypeSymbol { IsFileLocal: true }) return false;
         for (var container = symbol.ContainingType; container is not null; container = container.ContainingType)
-            if (container.IsFileLocal || !VisibleAccessibility(container.DeclaredAccessibility)) return false;
+            if (!container.IsExtension && (container.IsFileLocal || !VisibleAccessibility(container.DeclaredAccessibility))) return false;
         if (VisibleAccessibility(symbol.DeclaredAccessibility)) return true;
         return ExplicitSymbols(symbol).Any(s => VisibleAccessibility(s.DeclaredAccessibility) && Visible(s.ContainingType));
     }

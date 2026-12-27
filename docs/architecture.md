@@ -66,7 +66,9 @@ The rename sequence is recoverable for ordinary I/O failures; it is not a filesy
 
 ## Extension points
 
-`JsonRenderer` projects the root and selects nested fields explicitly for `schemaVersion: 1`. Source locations contain only file, line and generated status. `toolVersion` identifies the producer. The output directory marker has an independent required `markerVersion` of 1.
+Extension blocks contribute their declared members to the enclosing static class. Receiver parameters and block constraints stay separate from callable parameters. The analysis layer removes compiler grouping types and implementation methods before indexing. Classic extension methods keep their original first parameter.
+
+The [snapshot](../schemas/api-v1.schema.json) and [query](../schemas/query-v1.schema.json) contracts are independently versioned. `JsonRenderer` projects the root and selects nested fields explicitly for `schemaVersion: 1`. Source locations contain only file, line and generated status. `toolVersion` identifies the producer. The output directory marker has an independent required `markerVersion` of 1.
 
 ## Structured values and XML inheritance
 

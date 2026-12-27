@@ -19,8 +19,8 @@ internal sealed class Suite
     private int assertions;
     private void Check(bool condition, string message) { assertions++; if (!condition) throw new Exception(message); }
     private static string Text(SymbolDocument s) => string.Concat(s.Declaration.Select(p => p.Text));
-    private CSharpCompilation Compile(string source, string name = "Fixture", string file = "fixture.cs") => CSharpCompilation.Create(name,
-        [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp13, DocumentationMode.Diagnose), Path.Combine(root, file))], references,
+    private CSharpCompilation Compile(string source, string name = "Fixture", string file = "fixture.cs", LanguageVersion language = LanguageVersion.CSharp13) => CSharpCompilation.Create(name,
+        [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(language, DocumentationMode.Diagnose), Path.Combine(root, file))], references,
         new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true, nullableContextOptions: NullableContextOptions.Enable));
     private SolutionDocument Analyze(string source, Visibility visibility = Visibility.Public) => new SymbolAnalyzer([new("Fixture", "Fixture.csproj", Compile(source))], root, visibility).Analyze("Fixture.csproj");
     private SolutionDocument Example() => Analyze(File.ReadAllText(Path.Combine(root, "samples/Example/Api.cs")).Replace("using System.ComponentModel;", "using System; using System.Threading.Tasks; using System.ComponentModel;"));
@@ -30,6 +30,8 @@ internal sealed class Suite
         Directory.CreateDirectory(scratch);
         var tests = new List<(string, Func<Task>)>
         {
+            ("C# 14 extension blocks", () => Sync(Extensions14)),
+            ("Positional record documentation", () => Sync(PositionalDocumentation)),
             ("C# semantic declarations", () => Sync(Semantics)), ("Effective visibility", () => Sync(VisibilityRules)),
             ("Stable identity and internal references", () => Sync(Identities)), ("XML documentation and escaping", () => Sync(Documentation)),
             ("Deterministic renderers and link integrity", () => Sync(Renderers)), ("Snapshot transactions and path guards", () => Sync(Transactions)),
@@ -56,6 +58,80 @@ internal sealed class Suite
         Environment.ExitCode = failed == 0 ? 0 : 1;
     }
     private static Task Sync(Action a) { a(); return Task.CompletedTask; }
+    private void Extensions14()
+    {
+        var compilation = Compile("""
+            namespace Library;
+            public record Item(int Count);
+            public static class Extra
+            {
+                public static int Classic(this Item item) => item.Count;
+                extension(Item item)
+                {
+                    /// <summary>Whether the count is positive.</summary>
+                    public bool Available => item.Count > 0;
+                    public int Add(int n) => item.Count + n;
+                    private int Hidden() => 0;
+                }
+                extension(Item)
+                {
+                    public static Item Empty => new(0);
+                    public static Item operator +(Item a, Item b) => new(a.Count + b.Count);
+                }
+                extension<T>(T[] items) where T : class
+                {
+                    public bool AnyItems() => items.Length > 0;
+                }
+            }
+            """, language: LanguageVersion.CSharp14);
+        var doc = new SymbolAnalyzer([new("Library", "Library.csproj", compilation)], root, Visibility.Public).Analyze("Library.csproj");
+        var extra = doc.Types.Single(t => t.Name == "Extra");
+        var actual = string.Join("\n", doc.Types.Select(t => t.Name + ": " + string.Join(" | ", t.Members.Select(Text))));
+        Check(doc.State == AnalysisState.Success, string.Join("\n", doc.Diagnostics.Where(d => d.Severity == "Error")) + actual);
+        Check(doc.Types.Count == 2 && extra.Members.Count == 6, actual);
+        var add = extra.Members.Single(m => m.Name == "Add");
+        var target = doc.Types.Single(t => t.Name == "Item");
+        Check(add.ExtensionTarget?.TargetId == target.Id && add.IsExtensionMethod && add.Parameters.Single().Name == "n", actual);
+        Check(Text(add).Contains("extension(Item item)") && !add.Modifiers.Contains("static"), actual);
+        var prop = extra.Members.Single(m => m.Name == "Available");
+        Check(prop.Category == "Properties" && !prop.IsExtensionMethod && prop.Documentation.Xml.Contains("positive"), actual);
+        Check(extra.Members.Single(m => m.Name == "Empty").Modifiers.Contains("static"), actual);
+        Check(extra.Members.Single(m => m.Category == "Operators").ExtensionTarget?.TargetId == target.Id, actual);
+        var any = extra.Members.Single(m => m.Name == "AnyItems");
+        Check(Text(any).Contains("where T : class") && any.ExtensionTypeParameters.Count == 1 &&
+            any.GenericParameters.Count == 0, actual);
+        Check(extra.Members.Single(m => m.Name == "Classic").ExtensionReceiver == null, actual);
+        var directory = Path.Combine(scratch, "extensions");
+        HtmlRenderer.Render(doc, Options("extensions"), directory);
+        JsonRenderer.Render(doc, directory);
+        Check(File.ReadAllText(Path.Combine(directory, "extensions.html")).Contains("Available"), "Missing extension property");
+        Check(File.ReadAllText(Path.Combine(directory, "types", extra.Anchor + ".html")).Contains("T[].AnyItems()"),
+            "Extension parameters must not be included in the method arity.");
+        var api = ApiSnapshot.Open(directory);
+        Check(api.Uses(target.Id).Text.Contains("Available") && api.Show(add.Id).Text.Contains("extension("), "Missing receiver use");
+    }
+
+    private void PositionalDocumentation()
+    {
+        var doc = Analyze("""
+            public class Target {}
+            /// <summary>Record test</summary>
+            /// <param name="Item">Use <see cref="Target"/> here.</param>
+            /// <param name="Code">Constructor only.</param>
+            public record ItemRecord(Target Item, int Code, int Unspecified)
+            {
+                /// <summary>Explicit property.</summary>
+                public int Code { get; init; } = Code;
+            }
+            """);
+        var members = doc.Types.Single(t => t.Name == "ItemRecord").Members;
+        var item = members.Single(m => m.Name == "Item").Documentation;
+        Check(item.Xml.Contains("<summary>Use ") && item.References.ContainsKey("T:Target"), item.Xml);
+        Check(item.RawXml.Contains("Use ") && item.Inheritances.Count == 0, "Expected compiler-provided property XML");
+        Check(members.Single(m => m.Name == "Unspecified").Documentation.Xml == "", "Invented record summary");
+        Check(members.Single(m => m.Name == "Code").Documentation.Xml.Contains("Explicit property."), "Overrode property XML");
+    }
+
     private void Semantics()
     {
         var doc = Example();

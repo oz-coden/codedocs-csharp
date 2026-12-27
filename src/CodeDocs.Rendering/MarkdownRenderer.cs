@@ -116,6 +116,7 @@ public static class MarkdownRenderer
                 if (member.IsPrimaryConstructor)
                     b.Append(Paragraph("Primary constructor."));
                 b.Append(docs.Render(member.Documentation));
+                b.Append(Generics(member.ExtensionTypeParameters, link));
                 b.Append(Generics(member.GenericParameters, link));
                 b.Append(MemberMetadata(member, link));
                 if (options.ShowDeclarationFiles)

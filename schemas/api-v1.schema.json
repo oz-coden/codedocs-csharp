@@ -1,0 +1,338 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/oz-coden/codedocs-csharp/main/schemas/api-v1.schema.json",
+  "title": "CodeDocs.CSharp API snapshot v1",
+  "type": "object",
+  "required": [
+    "schemaVersion", "name", "input", "toolVersion", "state", "visibility", "framework", "configuration",
+    "projects", "namespaces", "types", "diagnostics"
+  ],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "name": {"type": "string"},
+    "input": {"type": "string"},
+    "toolVersion": {"type": "string"},
+    "state": {"enum": ["Success", "Partial", "Fatal"]},
+    "visibility": {"enum": ["Public", "Api", "NonPrivate", "All", null]},
+    "framework": {"type": ["string", "null"]},
+    "configuration": {"type": ["string", "null"]},
+    "projects": {"type": "array", "items": {"$ref": "#/$defs/ProjectDocument"}},
+    "namespaces": {"type": "array", "items": {"$ref": "#/$defs/NamespaceDocument"}},
+    "types": {"type": "array", "items": {"$ref": "#/$defs/TypeDocument"}},
+    "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/DiagnosticDocument"}}
+  },
+  "$defs": {
+    "TextPart": {
+      "type": "object",
+      "required": ["text", "targetId"],
+      "properties": {"text": {"type": "string"}, "targetId": {"type": ["string", "null"]}}
+    },
+    "TypeReference": {
+      "type": "object",
+      "required": [
+        "display", "targetId", "kind", "arguments", "nullableAnnotation", "name", "metadataName",
+        "qualifiedName", "namespace", "assemblyIdentity", "isValueType", "isReferenceType", "isNativeInteger",
+        "isUnboundGenericType", "containingType", "tupleElements", "arrayRank", "isSZArray", "elementType",
+        "pointedAtType", "functionPointer", "typeParameter"
+      ],
+      "properties": {
+        "display": {"type": "string"},
+        "targetId": {"type": ["string", "null"]},
+        "kind": {"type": "string"},
+        "arguments": {"type": "array", "items": {"$ref": "#/$defs/TypeReference"}},
+        "nullableAnnotation": {"type": "string"},
+        "name": {"type": "string"},
+        "metadataName": {"type": "string"},
+        "qualifiedName": {"type": "string"},
+        "namespace": {"type": "string"},
+        "assemblyIdentity": {"type": ["string", "null"]},
+        "isValueType": {"type": "boolean"},
+        "isReferenceType": {"type": "boolean"},
+        "isNativeInteger": {"type": "boolean"},
+        "isUnboundGenericType": {"type": "boolean"},
+        "containingType": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "tupleElements": {"type": "array", "items": {"$ref": "#/$defs/TupleElementDocument"}},
+        "arrayRank": {"type": ["integer", "null"]},
+        "isSZArray": {"type": ["boolean", "null"]},
+        "elementType": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "pointedAtType": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "functionPointer": {"anyOf": [{"$ref": "#/$defs/FunctionPointerDocument"}, {"type": "null"}]},
+        "typeParameter": {"anyOf": [{"$ref": "#/$defs/TypeParameterReference"}, {"type": "null"}]}
+      }
+    },
+    "TupleElementDocument": {
+      "type": "object",
+      "required": ["name", "isExplicitlyNamed", "type"],
+      "properties": {"name": {"type": "string"}, "isExplicitlyNamed": {"type": "boolean"}, "type": {"$ref": "#/$defs/TypeReference"}}
+    },
+    "TypeParameterReference": {
+      "type": "object",
+      "required": ["ordinal", "kind", "declaringDocumentationId"],
+      "properties": {
+        "ordinal": {"type": "integer"},
+        "kind": {"type": "string"},
+        "declaringDocumentationId": {"type": ["string", "null"]}
+      }
+    },
+    "FunctionPointerParameterDocument": {
+      "type": "object",
+      "required": ["type", "refKind", "scopedKind"],
+      "properties": {"type": {"$ref": "#/$defs/TypeReference"}, "refKind": {"type": "string"}, "scopedKind": {"type": "string"}}
+    },
+    "FunctionPointerDocument": {
+      "type": "object",
+      "required": ["returnType", "returnRefKind", "callingConvention", "unmanagedCallingConventionTypes", "parameters"],
+      "properties": {
+        "returnType": {"$ref": "#/$defs/TypeReference"},
+        "returnRefKind": {"type": "string"},
+        "callingConvention": {"type": "string"},
+        "unmanagedCallingConventionTypes": {"type": "array", "items": {"$ref": "#/$defs/TypeReference"}},
+        "parameters": {"type": "array", "items": {"$ref": "#/$defs/FunctionPointerParameterDocument"}}
+      }
+    },
+    "ConstantDocument": {
+      "type": "object",
+      "required": ["kind", "type", "display", "isNull", "value", "referencedType", "elements"],
+      "properties": {
+        "kind": {"type": "string"},
+        "type": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "display": {"type": "string"},
+        "isNull": {"type": "boolean"},
+        "value": {"type": ["number", "boolean", "string", "null"]},
+        "referencedType": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "elements": {"type": "array", "items": {"$ref": "#/$defs/ConstantDocument"}}
+      }
+    },
+    "GenericConstraintDocument": {
+      "type": "object",
+      "required": ["kind", "display", "type", "declaration"],
+      "properties": {
+        "kind": {"type": "string"},
+        "display": {"type": "string"},
+        "type": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "declaration": {"type": "array", "items": {"$ref": "#/$defs/TextPart"}}
+      }
+    },
+    "DocumentationNode": {
+      "type": "object",
+      "required": ["kind", "name", "text", "attributes", "children", "referenceId"],
+      "properties": {
+        "kind": {"type": "string"},
+        "name": {"type": ["string", "null"]},
+        "text": {"type": ["string", "null"]},
+        "attributes": {"type": "object", "additionalProperties": {"type": "string"}},
+        "children": {"type": "array", "items": {"$ref": "#/$defs/DocumentationNode"}},
+        "referenceId": {"type": ["string", "null"]}
+      }
+    },
+    "DocumentationInheritance": {
+      "type": "object",
+      "required": ["targetId", "documentationId", "path", "status"],
+      "properties": {
+        "targetId": {"type": ["string", "null"]},
+        "documentationId": {"type": ["string", "null"]},
+        "path": {"type": ["string", "null"]},
+        "status": {"type": "string"}
+      }
+    },
+    "SourceDeclaration": {
+      "type": "object",
+      "required": ["file", "line", "generated"],
+      "properties": {"file": {"type": "string"}, "line": {"type": "integer"}, "generated": {"type": "boolean"}}
+    },
+    "AttributeDocument": {
+      "type": "object",
+      "required": [
+        "display", "type", "target", "constructorArguments", "namedArguments", "constructorId",
+        "constructorValues", "namedValues"
+      ],
+      "properties": {
+        "display": {"type": "string"},
+        "type": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "target": {"type": "string"},
+        "constructorArguments": {"type": "array", "items": {"type": "string"}},
+        "namedArguments": {"type": "object", "additionalProperties": {"type": "string"}},
+        "constructorId": {"type": ["string", "null"]},
+        "constructorValues": {"type": "array", "items": {"$ref": "#/$defs/ConstantDocument"}},
+        "namedValues": {"type": "object", "additionalProperties": {"$ref": "#/$defs/ConstantDocument"}}
+      }
+    },
+    "GenericParameterDocument": {
+      "type": "object",
+      "required": ["name", "variance", "constraints", "constraintItems", "attributes", "constraintDetails"],
+      "properties": {
+        "name": {"type": "string"},
+        "variance": {"type": "string"},
+        "constraints": {"type": "array", "items": {"$ref": "#/$defs/TextPart"}},
+        "constraintItems": {"type": "array", "items": {"type": "string"}},
+        "attributes": {"type": "array", "items": {"$ref": "#/$defs/AttributeDocument"}},
+        "constraintDetails": {"type": "array", "items": {"$ref": "#/$defs/GenericConstraintDocument"}}
+      }
+    },
+    "AccessorDocument": {
+      "type": "object",
+      "required": ["kind", "accessibility", "attributes", "modifiers", "parameters"],
+      "properties": {
+        "kind": {"type": "string"},
+        "accessibility": {"type": "string"},
+        "attributes": {"type": "array", "items": {"$ref": "#/$defs/AttributeDocument"}},
+        "modifiers": {"type": "array", "items": {"type": "string"}},
+        "parameters": {"type": "array", "items": {"$ref": "#/$defs/ParameterDocument"}}
+      }
+    },
+    "ParameterDocument": {
+      "type": "object",
+      "required": ["name", "type", "refKind", "scopedKind", "isParams", "isOptional", "defaultValue", "attributes", "default"],
+      "properties": {
+        "name": {"type": "string"},
+        "type": {"$ref": "#/$defs/TypeReference"},
+        "refKind": {"type": "string"},
+        "scopedKind": {"type": "string"},
+        "isParams": {"type": "boolean"},
+        "isOptional": {"type": "boolean"},
+        "defaultValue": {"type": ["string", "null"]},
+        "attributes": {"type": "array", "items": {"$ref": "#/$defs/AttributeDocument"}},
+        "default": {"anyOf": [{"$ref": "#/$defs/ConstantDocument"}, {"type": "null"}]}
+      }
+    },
+    "Relationship": {
+      "type": "object",
+      "required": ["kind", "type", "memberId"],
+      "properties": {"kind": {"type": "string"}, "type": {"$ref": "#/$defs/TypeReference"}, "memberId": {"type": ["string", "null"]}}
+    },
+    "DocumentationComment": {
+      "type": "object",
+      "required": ["rawXml", "xml", "references", "inheritedFrom", "sections", "inheritances"],
+      "properties": {
+        "rawXml": {"type": "string"},
+        "xml": {"type": "string"},
+        "references": {"type": "object", "additionalProperties": {"type": "string"}},
+        "inheritedFrom": {"type": ["string", "null"]},
+        "sections": {"type": "array", "items": {"$ref": "#/$defs/DocumentationNode"}},
+        "inheritances": {"type": "array", "items": {"$ref": "#/$defs/DocumentationInheritance"}}
+      }
+    },
+    "DiagnosticDocument": {
+      "type": "object",
+      "required": ["severity", "code", "message", "file", "line"],
+      "properties": {
+        "severity": {"type": "string"},
+        "code": {"type": "string"},
+        "message": {"type": "string"},
+        "file": {"type": ["string", "null"]},
+        "line": {"type": ["integer", "null"]}
+      }
+    },
+    "InheritedMemberDocument": {
+      "type": "object",
+      "required": ["declaringType", "typeId", "name", "memberId", "category"],
+      "properties": {
+        "declaringType": {"type": "string"},
+        "typeId": {"type": ["string", "null"]},
+        "name": {"type": "string"},
+        "memberId": {"type": ["string", "null"]},
+        "category": {"type": "string"}
+      }
+    },
+    "MemberDocument": {
+      "type": "object",
+      "required": [
+        "category", "valueType", "parameters", "explicitImplementations", "accessors", "accessorDetails",
+        "constantValue", "constant", "returnRefKind", "isExtensionMethod", "extensionTypeParameters",
+        "extensionReceiver", "extensionTarget", "isPrimaryConstructor", "id", "documentationId", "name",
+        "accessibility", "declaration", "modifiers", "declarations", "attributes", "documentation",
+        "genericParameters", "relationships", "isImplicitlyDeclared", "anchor"
+      ],
+      "properties": {
+        "category": {"type": "string"},
+        "valueType": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "parameters": {"type": "array", "items": {"$ref": "#/$defs/ParameterDocument"}},
+        "explicitImplementations": {"type": "array", "items": {"type": "string"}},
+        "accessors": {"type": "array", "items": {"type": "string"}},
+        "accessorDetails": {"type": "array", "items": {"$ref": "#/$defs/AccessorDocument"}},
+        "constantValue": {"type": ["string", "null"]},
+        "constant": {"anyOf": [{"$ref": "#/$defs/ConstantDocument"}, {"type": "null"}]},
+        "returnRefKind": {"type": ["string", "null"]},
+        "isExtensionMethod": {"type": "boolean"},
+        "extensionTypeParameters": {"type": "array", "items": {"$ref": "#/$defs/GenericParameterDocument"}},
+        "extensionReceiver": {"anyOf": [{"$ref": "#/$defs/ParameterDocument"}, {"type": "null"}]},
+        "extensionTarget": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "isPrimaryConstructor": {"type": "boolean"},
+        "id": {"type": "string", "minLength": 1},
+        "documentationId": {"type": "string"},
+        "name": {"type": "string"},
+        "accessibility": {"type": "string"},
+        "declaration": {"type": "array", "items": {"$ref": "#/$defs/TextPart"}},
+        "modifiers": {"type": "array", "items": {"type": "string"}},
+        "declarations": {"type": "array", "items": {"$ref": "#/$defs/SourceDeclaration"}},
+        "attributes": {"type": "array", "items": {"$ref": "#/$defs/AttributeDocument"}},
+        "documentation": {"$ref": "#/$defs/DocumentationComment"},
+        "genericParameters": {"type": "array", "items": {"$ref": "#/$defs/GenericParameterDocument"}},
+        "relationships": {"type": "array", "items": {"$ref": "#/$defs/Relationship"}},
+        "isImplicitlyDeclared": {"type": "boolean"},
+        "anchor": {"type": "string", "pattern": "^s-[0-9a-f]{64}$"}
+      }
+    },
+    "TypeDocument": {
+      "type": "object",
+      "required": [
+        "namespace", "projectId", "kind", "containingTypeId", "baseType", "interfaces", "members",
+        "inheritedMembers", "delegateSignature", "id", "documentationId", "name", "accessibility",
+        "declaration", "modifiers", "declarations", "attributes", "documentation", "genericParameters",
+        "relationships", "isImplicitlyDeclared", "anchor"
+      ],
+      "properties": {
+        "namespace": {"type": "string"},
+        "projectId": {"type": "string"},
+        "kind": {"type": "string"},
+        "containingTypeId": {"type": ["string", "null"]},
+        "baseType": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
+        "interfaces": {"type": "array", "items": {"$ref": "#/$defs/TypeReference"}},
+        "members": {"type": "array", "items": {"$ref": "#/$defs/MemberDocument"}},
+        "inheritedMembers": {"type": "array", "items": {"$ref": "#/$defs/InheritedMemberDocument"}},
+        "delegateSignature": {"anyOf": [{"$ref": "#/$defs/MemberDocument"}, {"type": "null"}]},
+        "id": {"type": "string", "minLength": 1},
+        "documentationId": {"type": "string"},
+        "name": {"type": "string"},
+        "accessibility": {"type": "string"},
+        "declaration": {"type": "array", "items": {"$ref": "#/$defs/TextPart"}},
+        "modifiers": {"type": "array", "items": {"type": "string"}},
+        "declarations": {"type": "array", "items": {"$ref": "#/$defs/SourceDeclaration"}},
+        "attributes": {"type": "array", "items": {"$ref": "#/$defs/AttributeDocument"}},
+        "documentation": {"$ref": "#/$defs/DocumentationComment"},
+        "genericParameters": {"type": "array", "items": {"$ref": "#/$defs/GenericParameterDocument"}},
+        "relationships": {"type": "array", "items": {"$ref": "#/$defs/Relationship"}},
+        "isImplicitlyDeclared": {"type": "boolean"},
+        "anchor": {"type": "string", "pattern": "^s-[0-9a-f]{64}$"}
+      }
+    },
+    "NamespaceDocument": {
+      "type": "object",
+      "required": ["name", "typeIds"],
+      "properties": {"name": {"type": "string"}, "typeIds": {"type": "array", "items": {"type": "string"}}}
+    },
+    "ProjectDocument": {
+      "type": "object",
+      "required": [
+        "id", "name", "file", "assemblyName", "targetFramework", "languageVersion", "nullableContext",
+        "preprocessorSymbols", "references", "attributes", "typeIds", "referencedProjectIds",
+        "assemblyVersion"
+      ],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "name": {"type": "string"},
+        "file": {"type": "string"},
+        "assemblyName": {"type": "string"},
+        "targetFramework": {"type": ["string", "null"]},
+        "languageVersion": {"type": "string"},
+        "nullableContext": {"type": "string"},
+        "preprocessorSymbols": {"type": "array", "items": {"type": "string"}},
+        "references": {"type": "array", "items": {"type": "string"}},
+        "attributes": {"type": "array", "items": {"$ref": "#/$defs/AttributeDocument"}},
+        "typeIds": {"type": "array", "items": {"type": "string"}},
+        "referencedProjectIds": {"type": "array", "items": {"type": "string"}},
+        "assemblyVersion": {"type": ["string", "null"]}
+      }
+    }
+  }
+}

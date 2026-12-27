@@ -52,7 +52,7 @@ internal sealed class HtmlIndexes(ApiCatalog api, BuildOptions options)
             });
             return table.Contains("data-hex=",StringComparison.Ordinal) ? "<label class=\"js\"><input id=\"hex\" type=\"checkbox\"> Hexadecimal</label>" + table : table;
         });
-        Add("extensions","Extension Methods",() => Members(["Defined in","Method","Target"],s =>
+        Add("extensions","Extension Members",() => Members(["Defined in","Member","Target"],s =>
             s is MemberDocument { ExtensionTarget: { } t } ? Linked(t.Display,t.TargetId == null ? null : api.Links.Resolve(t.TargetId)) : null));
         Add("attributes","Attributes",AttributeIndex);
         Add("help","Help",() => """

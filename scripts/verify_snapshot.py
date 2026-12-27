@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import xml.etree.ElementTree as ET
 import re
 import sys
 import subprocess
@@ -85,11 +86,15 @@ def validate(root):
         assert (root / "markdown/README.md").is_file()
         assert len(list((root / "markdown/types").glob("*.md"))) == len(types)
     if model.get("visibility") == "Public":
-        assert all(t["documentation"]["xml"] for t in types), "A public type lacks XML documentation"
-        for t in types:
-            for member in t["members"]:
-                if member["category"] == "Methods" and not member["isImplicitlyDeclared"]:
-                    assert member["documentation"]["xml"], member["id"]
+        missing = []
+        for symbol in symbols:
+            if symbol["isImplicitlyDeclared"]:
+                continue
+            xml = symbol["documentation"]["xml"]
+            summary = ET.fromstring(xml).find("summary") if xml else None
+            if summary is None or not "".join(summary.itertext()).strip():
+                missing.append(symbol["id"])
+        assert not missing, f"{len(missing)} undocumented declarations: {missing[:8]}"
     result = {
         "documented_types": sum(bool(t["documentation"]["xml"]) for t in types),
         "documented_members": sum(bool(m["documentation"]["xml"]) for t in types for m in t["members"]),

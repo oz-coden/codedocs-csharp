@@ -5,6 +5,11 @@ using static CodeDocs.Rendering.DocumentationContent;
 namespace CodeDocs.Rendering;
 
 /// <summary>Selects visible declarations. Project, namespace, type and member filters are exact and combine with AND.</summary>
+/// <param name="Project">Exact project name or project path, or null for all projects.</param>
+/// <param name="Namespace">Exact namespace, or null for all namespaces.</param>
+/// <param name="Type">Type name, optionally namespace-qualified, or null for all types.</param>
+/// <param name="Member">Exact member name across overloads, or null for all members.</param>
+/// <param name="TypesOnly">Emit only matching types and suppress member rows.</param>
 public sealed record OutlineQuery(string? Project, string? Namespace, string? Type, string? Member, bool TypesOnly)
 {
     /// <summary>Optional structured query applied after exact filters.</summary>
@@ -104,7 +109,7 @@ public static class OutlineRenderer
             cancellationToken.ThrowIfCancellationRequested();
             output.WriteLine(JsonSerializer.Serialize(new
             {
-                schemaVersion = 1, state = document.State.ToString(), total, offset = query.Offset,
+                schemaVersion = JsonVersions.Query, command = "inspect", state = document.State.ToString(), total, offset = query.Offset,
                 results = page.Select(h => new
                 {
                     id = h.Symbol.Id, name = SearchEntry.Create(h.Project, h.Owner, h.Symbol).Name, rawName = h.Symbol.Name, project = h.Project.File,
