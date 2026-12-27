@@ -15,15 +15,16 @@ internal record SearchEntry(string Name, string Scope, string Summary, string Ki
     internal static SearchEntry Create(ProjectDocument project, TypeDocument type, SymbolDocument symbol)
     {
         var m = symbol as MemberDocument;
-        var name = m?.Category == "Constructors" ? type.Name : symbol.Name;
+        var constructor = SymbolKinds.Of(symbol) == ApiKind.Constructor;
+        var name = constructor ? type.Name : symbol.Name;
         var signature = m ?? type.DelegateSignature;
         var types = signature?.Parameters.Select(p => p.Type).ToArray() ?? [];
         var args = types.Select(p => p.Display).ToArray();
-        var result = m?.Category == "Constructors" ? null : signature?.ValueType;
+        var result = constructor ? null : signature?.ValueType;
         var parent = m == null ? type.BaseType : null;
         var interfaces = m == null ? type.Interfaces : [];
         return new(name, m == null ? type.Namespace : Qualified(type), DocumentationContent.Summary(symbol.Documentation),
-            SymbolKinds.Singular(m == null ? type.Kind : SymbolKinds.Category(m)), project.Name, type.Namespace,
+            SymbolKinds.Key(symbol), project.Name, type.Namespace,
             Presentation.Signature(symbol).ReplaceLineEndings(" "), m == null ? "" : name + "(" + string.Join(",", args) + ")",
             result?.Display ?? "", args, symbol.Attributes.Select(a => a.Type?.Display ?? a.Display).ToArray(),
             parent?.Display ?? "", interfaces.Select(i => i.Display).ToArray(),

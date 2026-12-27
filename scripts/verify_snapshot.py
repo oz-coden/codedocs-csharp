@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import sys
+import subprocess
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -108,7 +109,28 @@ def hashes(root):
 
 
 def main():
-    first, repeated, public = map(Path, sys.argv[1:])
+    first, repeated, public = map(Path, sys.argv[1:4])
+    if len(sys.argv) > 4:
+        tool = Path(sys.argv[4]).resolve()
+        if sys.platform == "win32":
+            tool = tool.with_suffix(".exe")
+
+        def read(command, *args):
+            proc = subprocess.run([str(tool), command, str(public), *args, "--json"], check=True, capture_output=True)
+            return json.loads(proc.stdout)
+
+        result = read("search", "kind:method name:/^LoadAsync$/ param:CodeDocs.Model.Visibility")
+        loader, = result["results"]
+        detail = read("show", loader["id"])["detail"]
+        assert "SolutionDocument" in detail["returns"] and detail["references"]
+        model = read("show", "CodeDocs.Model.SolutionDocument")["detail"]["symbol"]
+        assert model["id"] in detail["references"]
+        uses = read("uses", model["id"], "--limit", "500")
+        assert any(m["symbol"]["id"] == loader["id"] for m in uses["results"])
+        render = read("show", "CodeDocs.Cli.OutputTransaction.Render")["detail"]
+        assert "OnIncomplete" in render["symbol"]["summary"]
+        assert "standard" in read("show", "CodeDocs.Model.HtmlPreferences.Density")["detail"]["symbol"]["summary"]
+        print("PASS: offline public API search, decision points and round-trip references.")
     all_result = validate(first)
     public_result = validate(public)
     assert all_result["types"] > public_result["types"], "Visibility did not filter private/internal types"

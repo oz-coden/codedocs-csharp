@@ -26,8 +26,10 @@ The global index covers projects, namespaces, types and members. The CLI returns
 | --- | --- |
 | name, project, namespace, scope, signature, summary, attribute | Substring |
 | kind, returns, param, extends, implements | Exact display value. An array matches if any element matches |
-| static, async, obsolete | true or false |
+| static, async, obsolete, implicit, generated | true or false on declarations. Inapplicable flags on projects and namespaces do not match |
 
 The leading slash starts a regular expression. End with a slash and optionally i for case-insensitive matching. Prefer the common subset of .NET and JavaScript regex syntax. Character classes and Unicode case folding can differ between engines. Lookarounds, backreferences and other advanced constructs are excluded. Limits are 2,048 characters, 128 tokens and 256 characters per pattern. In a browser a worker runs regex queries with a 2.5 second time budget. A host policy that blocks blob workers prevents regex search. The CLI uses the non-backtracking .NET engine.
+
+The type filters also accept namespace-qualified compiler spellings. Constructor return types are absent. Implicit identifies compiler-synthesized declarations, while generated checks source-file origin. On type pages the Origin selector controls the visible rows and details. Use Copy Markdown next to the type to copy visible signatures and summaries, or MD beside a detail to copy one member. Both include the containing type declaration.
 
 Search suggestions show up to eight matches. Enter opens the full search page or the selected result. Search page URLs encode the query, filters and page number. Each page contains up to 40 results. Search data is loaded once per document on first use. Results are selected from the full index in memory.

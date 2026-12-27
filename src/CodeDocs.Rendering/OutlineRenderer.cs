@@ -56,7 +56,7 @@ public static class OutlineRenderer
             if (query.Type != null && query.Type != type.Name && query.Type != name) continue;
             if (query.TypesOnly)
             {
-                if (query.Member == null || type.Members.Any(m => m.Name == query.Member || (m.Category == "Constructors" && type.Name == query.Member)))
+                if (query.Member == null || type.Members.Any(m => m.Name == query.Member || (SymbolKinds.Of(m) == ApiKind.Constructor && type.Name == query.Member)))
                     yield return new(project, type, name, type);
                 continue;
             }
@@ -65,7 +65,7 @@ public static class OutlineRenderer
                 foreach (var member in group.Members)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (query.Member == null || query.Member == member.Name || (member.Category == "Constructors" && type.Name == query.Member))
+                    if (query.Member == null || query.Member == member.Name || (SymbolKinds.Of(member) == ApiKind.Constructor && type.Name == query.Member))
                         yield return new(project, type, name, member);
                 }
         }
@@ -109,7 +109,7 @@ public static class OutlineRenderer
                 {
                     id = h.Symbol.Id, name = SearchEntry.Create(h.Project, h.Owner, h.Symbol).Name, rawName = h.Symbol.Name, project = h.Project.File,
                     type = h.QualifiedName, typeId = h.Owner.Id,
-                    kind = SymbolKinds.Singular(h.Symbol is MemberDocument member ? SymbolKinds.Category(member) : h.Owner.Kind),
+                    kind = SymbolKinds.Key(h.Symbol),
                     isImplicitlyDeclared = h.Symbol.IsImplicitlyDeclared, generated = h.Symbol.Declarations.Any(d => d.Generated),
                     signature = h.Signature, summary = h.Description,
                     references = h.Symbol.Declaration.Select(p => p.TargetId)
