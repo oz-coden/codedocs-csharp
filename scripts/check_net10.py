@@ -119,6 +119,8 @@ public partial class Other
             assert [r["name"] for r in result["results"]] == names, (q, result)
         for invalid in ("unknown:field", "name:/[/", "name:/find/g", "(Find OR", "NOT"):
             assert not inspect("--query", invalid, expected=3)
+        from check_snapshot_queries import check as check_queries
+        check_queries(tool, root, cases)
         if "--browser" in sys.argv:
             from check_html import check
             check(html, cases)
