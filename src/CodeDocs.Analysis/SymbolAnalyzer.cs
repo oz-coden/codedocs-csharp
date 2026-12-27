@@ -123,11 +123,12 @@ internal sealed class AnalysisSession
     }
     private static IEnumerable<INamedTypeSymbol> SelfAndNested(INamedTypeSymbol type)
     {
+        if (type.IsExtension) yield break;
         yield return type;
         foreach (var nested in type.GetTypeMembers().OrderBy(t => t.MetadataName, StringComparer.Ordinal))
             foreach (var child in SelfAndNested(nested)) yield return child;
     }
-    private static IEnumerable<ISymbol> ApiMembers(INamedTypeSymbol type) => type.GetMembers().Where(m => m switch
+    private static IEnumerable<ISymbol> ApiMembers(INamedTypeSymbol type) => ExtensionBlocks.MembersOf(type).Where(m => m switch
     {
         INamedTypeSymbol => false,
         IMethodSymbol method => method.PartialDefinitionPart is null && method.MethodKind is MethodKind.Ordinary or MethodKind.Constructor or MethodKind.StaticConstructor or MethodKind.Destructor or MethodKind.UserDefinedOperator or MethodKind.Conversion or MethodKind.ExplicitInterfaceImplementation,
@@ -279,15 +280,19 @@ internal sealed class AnalysisSession
     {
         var method = symbol as IMethodSymbol;
         var property = symbol as IPropertySymbol;
+        var block = symbol.ContainingType is { IsExtension: true } extension ? extension : null;
+        var receiver = block?.ExtensionParameter;
+        var typeParameters = (block?.TypeParameters ?? []).AddRange(method?.TypeParameters ?? ImmutableArray<ITypeParameterSymbol>.Empty);
         var parameters = method?.Parameters ?? property?.Parameters ?? [];
         var valueType = symbol switch { IMethodSymbol m => m.ReturnType, IPropertySymbol p => p.Type, IFieldSymbol f => f.Type, IEventSymbol e => e.Type, _ => null };
         var relationships = parameters.Select(p => new Relationship(method?.MethodKind == MethodKind.Constructor ? "ConstructorParameter" : "Parameter", TypeRef(p.Type), Id(symbol))).ToList();
         if (valueType is not null) relationships.Add(new(symbol is IMethodSymbol ? "ReturnType" : symbol.Kind + "Type", TypeRef(valueType), Id(symbol)));
-        relationships.AddRange((method?.TypeParameters ?? []).SelectMany(p => p.ConstraintTypes).Select(t => new Relationship("GenericConstraint", TypeRef(t), Id(symbol))));
+        relationships.AddRange(typeParameters.SelectMany(p => p.ConstraintTypes).Select(t => new Relationship("GenericConstraint", TypeRef(t), Id(symbol))));
         relationships.AddRange(symbol.GetAttributes().Where(a => a.AttributeClass is not null).Select(a => new Relationship("Attribute", TypeRef(a.AttributeClass!), Id(symbol))));
         relationships.AddRange(AttributeRelationships(Attributes(symbol)
             .Concat(parameters.SelectMany(p => Attributes(p)))
-            .Concat((method?.TypeParameters ?? []).SelectMany(p => Attributes(p)))
+            .Concat(typeParameters.SelectMany(p => Attributes(p)))
+            .Concat(receiver == null ? [] : Attributes(receiver))
             .Concat(AccessorSymbols(symbol).SelectMany(a => Attributes(a).Concat(a.Parameters.SelectMany(p => Attributes(p))))), Id(symbol)));
         var declaration = Parts(symbol).ToList();
         var modifiers = Modifiers(symbol);
@@ -307,12 +312,17 @@ internal sealed class AnalysisSession
             }
             declaration.Add(new(" { " + string.Join(" ", Accessors(property)) + " }"));
         }
+        if (receiver != null)
+        {
+            ExtensionBlocks.Wrap(declaration, string.IsNullOrEmpty(receiver.Name)
+                ? Parts(receiver.Type, true) : Parts(receiver), Generics(block!.TypeParameters));
+        }
         return new()
         {
             Id = Id(symbol), DocumentationId = symbol.GetDocumentationCommentId() ?? "", Name = symbol.Name,
             Accessibility = AccessibilityText(symbol), Declaration = declaration, Category = Category(symbol), Modifiers = modifiers,
             Declarations = Sources(symbol), Attributes = Attributes(symbol), Documentation = Documentation(symbol),
-            GenericParameters = Generics(method?.TypeParameters ?? []), Relationships = relationships, IsImplicitlyDeclared = symbol.IsImplicitlyDeclared,
+            GenericParameters = Generics(typeParameters), Relationships = relationships, IsImplicitlyDeclared = symbol.IsImplicitlyDeclared,
             ValueType = valueType is null ? null : TypeRef(valueType), Parameters = parameters.Select(Parameter).ToArray(),
             ExplicitImplementations = VisibilityPolicy.ExplicitSymbols(symbol).Select(s => Resolve(s) ?? s.GetDocumentationCommentId() ?? s.ToDisplayString()).ToArray(),
             Accessors = property is null ? [] : Accessors(property),
@@ -320,8 +330,10 @@ internal sealed class AnalysisSession
             ConstantValue = symbol is IFieldSymbol { HasConstantValue: true } field ? AttributeReader.Constant(field.ConstantValue) : null,
             Constant = symbol is IFieldSymbol { HasConstantValue: true } constantField ? Value(constantField.Type, constantField.ConstantValue) : null,
             ReturnRefKind = method?.RefKind.ToString() ?? property?.RefKind.ToString(),
-            IsExtensionMethod = method?.IsExtensionMethod ?? false,
-            ExtensionTarget = method is { IsExtensionMethod: true, Parameters.Length: > 0 } ? TypeRef(method.Parameters[0].Type) : null,
+            IsExtensionMethod = method is { IsExtensionMethod: true } || (receiver != null && method?.MethodKind == MethodKind.Ordinary),
+            ExtensionReceiver = receiver == null ? null : Parameter(receiver),
+            ExtensionTarget = receiver != null ? TypeRef(receiver.Type) :
+                method is { IsExtensionMethod: true, Parameters.Length: > 0 } ? TypeRef(method.Parameters[0].Type) : null,
             IsPrimaryConstructor = method is not null && IsPrimary(method)
         };
     }

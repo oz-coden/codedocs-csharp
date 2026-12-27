@@ -14,6 +14,8 @@ internal static class Presentation
 
     internal static IEnumerable<(string Heading, IReadOnlyList<AttributeDocument> Attributes)> AttributeGroups(MemberDocument member)
     {
+        if (member.ExtensionReceiver is { Attributes.Count: > 0 } receiver)
+            yield return ("Attributes on extension receiver", receiver.Attributes);
         foreach (var p in member.Parameters.Where(p => p.Attributes.Count > 0))
             yield return ("Attributes on parameter " + p.Name, p.Attributes);
         foreach (var a in member.AccessorDetails)

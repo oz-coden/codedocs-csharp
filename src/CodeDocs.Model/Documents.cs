@@ -140,7 +140,7 @@ public sealed record DocumentationNode(string Kind, string? Name, string? Text,
 /// <summary>Origin, optional XPath and resolution outcome for inherited documentation.</summary>
 /// <param name="TargetId">Visible symbol ID of the documentation source, when resolved.</param>
 /// <param name="DocumentationId">Compiler documentation ID or original reference to the source.</param>
-/// <param name="Path">Requested XPath or positional parameter selector, if present.</param>
+/// <param name="Path">Requested XPath expression, when supplied.</param>
 /// <param name="Status">Resolution outcome for this source, including failed attempts.</param>
 public sealed record DocumentationInheritance(string? TargetId, string? DocumentationId, string? Path, string Status);
 /// <summary>Relative declaration location and whether its file was generated.</summary>
@@ -207,7 +207,7 @@ public sealed record ParameterDocument(string Name, TypeReference Type, string R
 /// <param name="MemberId">Member contributing this relationship, when applicable.</param>
 public sealed record Relationship(string Kind, TypeReference Type, string? MemberId = null);
 /// <summary>Original and resolved XML documentation, structured sections and reference mappings.</summary>
-/// <param name="RawXml">Original compiler XML before expansion. Empty when the property uses record parameter documentation.</param>
+/// <param name="RawXml">Original compiler XML before expanding includes or inheritance.</param>
 /// <param name="Xml">Resolved member XML, or an empty string when unavailable.</param>
 /// <param name="References">Resolved cref values mapped to visible declaration IDs.</param>
 /// <param name="InheritedFrom">First resolved inheritance source ID or compiler documentation ID, if present.</param>
@@ -288,7 +288,9 @@ public sealed record MemberDocument : SymbolDocument
     public string? ReturnRefKind { get; init; }
     /// <summary>True when the compiler recognizes an extension method.</summary>
     public bool IsExtensionMethod { get; init; }
-    /// <summary>Receiver type of an extension method.</summary>
+    /// <summary>Receiver of a C# extension block, separate from the member's own parameters.</summary>
+    public ParameterDocument? ExtensionReceiver { get; init; }
+    /// <summary>Extended type of a classic extension method or an extension block member.</summary>
     public TypeReference? ExtensionTarget { get; init; }
     /// <summary>True for a constructor introduced by the type declaration.</summary>
     public bool IsPrimaryConstructor { get; init; }
