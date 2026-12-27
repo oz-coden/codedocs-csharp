@@ -48,10 +48,8 @@ jobs:
           /usr/bin/time -f 'Cold query %e s, peak RSS %M KiB' artifacts/tool/codedocs coverage artifacts/library
       - name: Exercise MCP client using only generated output
         run: python scripts/interop/check_client.py artifacts/tool/codedocs artifacts/library
-      - name: Save public API index
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: library-index-ubuntu
-          path: artifacts/library/html/search-index.json
-          retention-days: 1
+      - name: Verify the public contract and run a separate consumer
+        run: |
+          python scripts/interop/check_library.py artifacts/library
+          dotnet build upstream/src/NetTopologySuite/NetTopologySuite.csproj --no-restore -f netstandard2.1 -c Release -o "$RUNNER_TEMP/library" -clp:ErrorsOnly
+          dotnet run --project scripts/interop/Consumer.csproj -c Release -p:LibraryPath="$RUNNER_TEMP/library/NetTopologySuite.dll"
