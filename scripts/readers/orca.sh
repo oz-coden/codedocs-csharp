@@ -24,11 +24,9 @@ for attempt in {1..10}; do
   sleep 1
 done
 trace="$profile/speech.log"
-tail -12 "$profile/startup"
-tail -10 "$trace" | cut -c1-180
-grep -iE "search api|focus.*entry|Traceback|exception|results? available" "$trace" | tail -12 | cut -c1-180
 grep -i 'SPEECH OUTPUT' "$trace" | cut -c1-150 | tail -40
 test "$result" -eq 0
 grep -iE 'SPEECH OUTPUT.*Search A ?P ?I' "$trace" >/dev/null
 grep -iE 'SPEECH OUTPUT.*results? available' "$trace" >/dev/null
-echo 'PASS: Orca announced the search field and the result count.'
+grep -iE 'SPEECH OUTPUT.*public class BaseService' "$trace" >/dev/null
+echo 'PASS: Orca announced the search field, result count and selected declaration.'

@@ -2,10 +2,9 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import subprocess
-import time
 import sys
 import threading
+import time
 
 from selenium import webdriver
 from selenium.webdriver.common.by import By
@@ -17,14 +16,16 @@ def exercise(driver, base, with_reader):
     print(driver.capabilities["browserName"], driver.capabilities["browserVersion"], flush=True)
     wait = WebDriverWait(driver, 15)
     driver.get(base + "index.html")
-    find = lambda selector: driver.find_element(By.CSS_SELECTOR, selector)
+
+    def find(selector):
+        return driver.find_element(By.CSS_SELECTOR, selector)
+
     box = find("#search")
     assert box.get_attribute("role") == "combobox"
     assert box.get_attribute("aria-expanded") == "false"
     if with_reader:
         # Keep X11 focus on the document and allow Orca to finish the title announcement.
         time.sleep(3)
-        subprocess.run(["xdotool", "getactivewindow", "getwindowname"], check=True)
     box.click()
     if with_reader:
         time.sleep(2)

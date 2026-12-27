@@ -15,7 +15,7 @@ expected = {
 }
 for owner, fragments in expected.items():
     entries = [item for item in index if item["scope"] == owner and not item["obsolete"]]
-    for fragment in fragments:
+    for fragment in sorted(fragments):
         hit, = [item for item in entries if fragment in item["signature"]]
         assert hit["summary"] and (root / "html" / hit["url"].split("#")[0]).is_file(), fragment
 

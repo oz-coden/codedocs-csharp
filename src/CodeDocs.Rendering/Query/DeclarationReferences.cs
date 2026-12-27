@@ -12,7 +12,12 @@ internal static class DeclarationReferences
             foreach (var child in Children(r.Type))
                 if (child.TargetId != null) yield return (child.TargetId, "Type component");
         }
-        if (symbol is MemberDocument { ExtensionTarget.TargetId: { } extended }) yield return (extended, "Extension");
+        if (symbol is MemberDocument { ExtensionTarget: { } receiver })
+        {
+            if (receiver.TargetId is { } extended) yield return (extended, "Extension");
+            foreach (var child in Children(receiver))
+                if (child.TargetId != null) yield return (child.TargetId, "Type component");
+        }
     }
 
     private static IEnumerable<TypeReference> Children(TypeReference t)

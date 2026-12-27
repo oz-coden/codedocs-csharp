@@ -288,6 +288,8 @@ public sealed record MemberDocument : SymbolDocument
     public string? ReturnRefKind { get; init; }
     /// <summary>True when the compiler recognizes an extension method.</summary>
     public bool IsExtensionMethod { get; init; }
+    /// <summary>Generic parameters and constraints declared on the extension block, independent of method arity.</summary>
+    public IReadOnlyList<GenericParameterDocument> ExtensionTypeParameters { get; init; } = [];
     /// <summary>Receiver of a C# extension block, separate from the member's own parameters.</summary>
     public ParameterDocument? ExtensionReceiver { get; init; }
     /// <summary>Extended type of a classic extension method or an extension block member.</summary>

@@ -282,7 +282,9 @@ internal sealed class AnalysisSession
         var property = symbol as IPropertySymbol;
         var block = symbol.ContainingType is { IsExtension: true } extension ? extension : null;
         var receiver = block?.ExtensionParameter;
-        var typeParameters = (block?.TypeParameters ?? []).AddRange(method?.TypeParameters ?? ImmutableArray<ITypeParameterSymbol>.Empty);
+        var blockParameters = block?.TypeParameters ?? [];
+        var methodParameters = method?.TypeParameters ?? [];
+        var typeParameters = blockParameters.AddRange(methodParameters);
         var parameters = method?.Parameters ?? property?.Parameters ?? [];
         var valueType = symbol switch { IMethodSymbol m => m.ReturnType, IPropertySymbol p => p.Type, IFieldSymbol f => f.Type, IEventSymbol e => e.Type, _ => null };
         var relationships = parameters.Select(p => new Relationship(method?.MethodKind == MethodKind.Constructor ? "ConstructorParameter" : "Parameter", TypeRef(p.Type), Id(symbol))).ToList();
@@ -312,17 +314,18 @@ internal sealed class AnalysisSession
             }
             declaration.Add(new(" { " + string.Join(" ", Accessors(property)) + " }"));
         }
+        var blockGenerics = Generics(blockParameters);
         if (receiver != null)
         {
             ExtensionBlocks.Wrap(declaration, string.IsNullOrEmpty(receiver.Name)
-                ? Parts(receiver.Type, true) : Parts(receiver), Generics(block!.TypeParameters));
+                ? Parts(receiver.Type, true) : Parts(receiver), blockGenerics);
         }
         return new()
         {
             Id = Id(symbol), DocumentationId = symbol.GetDocumentationCommentId() ?? "", Name = symbol.Name,
             Accessibility = AccessibilityText(symbol), Declaration = declaration, Category = Category(symbol), Modifiers = modifiers,
             Declarations = Sources(symbol), Attributes = Attributes(symbol), Documentation = Documentation(symbol),
-            GenericParameters = Generics(typeParameters), Relationships = relationships, IsImplicitlyDeclared = symbol.IsImplicitlyDeclared,
+            ExtensionTypeParameters = blockGenerics, GenericParameters = Generics(methodParameters), Relationships = relationships, IsImplicitlyDeclared = symbol.IsImplicitlyDeclared,
             ValueType = valueType is null ? null : TypeRef(valueType), Parameters = parameters.Select(Parameter).ToArray(),
             ExplicitImplementations = VisibilityPolicy.ExplicitSymbols(symbol).Select(s => Resolve(s) ?? s.GetDocumentationCommentId() ?? s.ToDisplayString()).ToArray(),
             Accessors = property is null ? [] : Accessors(property),

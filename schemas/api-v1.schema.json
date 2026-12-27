@@ -238,10 +238,10 @@
       "type": "object",
       "required": [
         "category", "valueType", "parameters", "explicitImplementations", "accessors", "accessorDetails",
-        "constantValue", "constant", "returnRefKind", "isExtensionMethod", "extensionReceiver",
-        "extensionTarget", "isPrimaryConstructor", "id", "documentationId", "name", "accessibility",
-        "declaration", "modifiers", "declarations", "attributes", "documentation", "genericParameters",
-        "relationships", "isImplicitlyDeclared", "anchor"
+        "constantValue", "constant", "returnRefKind", "isExtensionMethod", "extensionTypeParameters",
+        "extensionReceiver", "extensionTarget", "isPrimaryConstructor", "id", "documentationId", "name",
+        "accessibility", "declaration", "modifiers", "declarations", "attributes", "documentation",
+        "genericParameters", "relationships", "isImplicitlyDeclared", "anchor"
       ],
       "properties": {
         "category": {"type": "string"},
@@ -254,6 +254,7 @@
         "constant": {"anyOf": [{"$ref": "#/$defs/ConstantDocument"}, {"type": "null"}]},
         "returnRefKind": {"type": ["string", "null"]},
         "isExtensionMethod": {"type": "boolean"},
+        "extensionTypeParameters": {"type": "array", "items": {"$ref": "#/$defs/GenericParameterDocument"}},
         "extensionReceiver": {"anyOf": [{"$ref": "#/$defs/ParameterDocument"}, {"type": "null"}]},
         "extensionTarget": {"anyOf": [{"$ref": "#/$defs/TypeReference"}, {"type": "null"}]},
         "isPrimaryConstructor": {"type": "boolean"},

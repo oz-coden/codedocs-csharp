@@ -26,7 +26,7 @@ internal sealed record IndexItem(string Id, string TypeId, string Type, string P
         return new(symbol.Id, owner.Id, SearchEntry.Qualified(owner), project.File, symbol.Name,
             SearchEntry.Create(project, owner, symbol), symbol.Accessibility, symbol.Modifiers.ToArray(),
             member?.Parameters.Select(p => new ParameterInfo(p.Name, p.Type.Display, p.RefKind, p.DefaultValue, p.IsOptional, p.IsParams)).ToArray() ?? [],
-            symbol.GenericParameters.SelectMany(g => g.ConstraintItems.Select(c => g.Name + " : " + c)).ToArray(),
+            (member?.ExtensionTypeParameters ?? []).Concat(symbol.GenericParameters).SelectMany(g => g.ConstraintItems.Select(c => g.Name + " : " + c)).ToArray(),
             symbol.Attributes.Select(a => a.Target + ": " + a.Display).ToArray(), notes, targets.ToArray());
     }
 }

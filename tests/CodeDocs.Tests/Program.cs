@@ -97,12 +97,16 @@ internal sealed class Suite
         Check(prop.Category == "Properties" && !prop.IsExtensionMethod && prop.Documentation.Xml.Contains("positive"), actual);
         Check(extra.Members.Single(m => m.Name == "Empty").Modifiers.Contains("static"), actual);
         Check(extra.Members.Single(m => m.Category == "Operators").ExtensionTarget?.TargetId == target.Id, actual);
-        Check(Text(extra.Members.Single(m => m.Name == "AnyItems")).Contains("where T : class"), actual);
+        var any = extra.Members.Single(m => m.Name == "AnyItems");
+        Check(Text(any).Contains("where T : class") && any.ExtensionTypeParameters.Count == 1 &&
+            any.GenericParameters.Count == 0, actual);
         Check(extra.Members.Single(m => m.Name == "Classic").ExtensionReceiver == null, actual);
         var directory = Path.Combine(scratch, "extensions");
         HtmlRenderer.Render(doc, Options("extensions"), directory);
         JsonRenderer.Render(doc, directory);
         Check(File.ReadAllText(Path.Combine(directory, "extensions.html")).Contains("Available"), "Missing extension property");
+        Check(File.ReadAllText(Path.Combine(directory, "types", extra.Anchor + ".html")).Contains("T[].AnyItems()"),
+            "Extension parameters must not be included in the method arity.");
         var api = ApiSnapshot.Open(directory);
         Check(api.Uses(target.Id).Text.Contains("Available") && api.Show(add.Id).Text.Contains("extension("), "Missing receiver use");
     }
