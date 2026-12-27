@@ -1,0 +1,62 @@
+name: Browser and screen reader
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/readers.yml'
+      - 'scripts/readers/**'
+  pull_request:
+    paths:
+      - 'src/CodeDocs.Rendering/**'
+      - '.github/workflows/readers.yml'
+      - 'scripts/readers/**'
+permissions:
+  contents: read
+jobs:
+  example:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore samples/Example/Example.csproj
+      - run: dotnet run -c Release --project src/CodeDocs.Cli -- build samples/Example/Example.csproj -o artifacts/site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reader-fixture
+          path: artifacts/site
+          retention-days: 1
+  browser:
+    needs: example
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: reader-fixture
+          path: site
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -q selenium==4.35.0
+      - name: Safari
+        if: runner.os == 'macOS'
+        run: |
+          sudo safaridriver --enable
+          python scripts/readers/check.py site
+      - name: Firefox and Orca
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq orca speech-dispatcher-espeak-ng dbus-x11 openbox at-spi2-core xvfb
+          xvfb-run -a -s "-screen 0 1440x1000x24" dbus-run-session -- bash scripts/readers/orca.sh

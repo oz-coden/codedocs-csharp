@@ -28,6 +28,7 @@ internal sealed class HtmlLayout(SolutionDocument doc, BuildOptions options, str
             <form role="search" class="global js" action="{root}search.html">
               <input type="search" name="q" id="search" aria-label="Search API" placeholder="Search API   /" autocomplete="off" aria-controls="suggestions">
               <div id="suggestions" hidden></div>
+              <span role="status" class="sr-only" id="search-status"></span>
             </form>
             """ : "";
         var preview = prefs.Preview ? """<label><input type="checkbox" id="previews" checked> Link previews</label>""" : "";

@@ -6,6 +6,7 @@
   let data, ready, worker, guard, delay, revision = 0, selected = -1, page = 1, hits = [];
   function suggestions(visible) {
     panel.hidden = !visible;
+    if (!visible) $('#search-status').textContent = '';
     if (results) return;
     box.setAttribute('aria-expanded',String(visible));
     box.removeAttribute('aria-activedescendant');
@@ -100,6 +101,9 @@
       $('#result-count').textContent = error || total+' results · Page '+page;
     } else {
       suggestions(document.activeElement === box && box.value.trim() !== '');
+      if (!panel.hidden) $('#search-status').textContent = error ||
+        total + (total === 1 ? ' result available' : ' results available') +
+        (total ? '. Use Up and Down arrows to select.' : '.');
       if (error) make('p',error,list);
     }
     const start = results ? (page-1)*pageSize : 0;
@@ -116,6 +120,7 @@
       make('a','View all '+total+' results',list).href = prefix+'search.html?'+new URLSearchParams({q:box.value});
     if (!results) for (const link of panel.querySelectorAll('a')) {
       link.id ||= 'all-results';
+      link.tabIndex = -1;
       link.setAttribute('role','option');
       link.setAttribute('aria-selected','false');
     }
