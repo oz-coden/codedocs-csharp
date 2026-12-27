@@ -25,6 +25,9 @@ internal sealed class ApiQuery
         {
             var m = Lexer.Match(source, at);
             if (!m.Success || tokens.Count >= 128) throw new QueryException("Invalid or excessive input at " + at);
+            int end = at + m.Length;
+            if (m.Groups[2].Value.StartsWith('/') && end < source.Length && !char.IsWhiteSpace(source[end]) && source[end] != ')')
+                throw new QueryException("Unsupported regex flags at " + end);
             tokens.Add(new(m.Groups[1].Value.ToLowerInvariant(),m.Groups[2].Value,at));
             at += m.Length;
         }

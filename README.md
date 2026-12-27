@@ -73,7 +73,17 @@ codedocs inspect MySolution.sln --query find --limit 10 --json
 codedocs inspect MySolution.sln --query find --limit 10 --offset 10 --json
 ```
 
-`--query` は型の名前空間付き表示名、メンバ名、シグネチャ、XML summary を大文字と小文字を区別せず部分一致で検索します。既存の完全一致条件と併用できます。型と各メンバをそれぞれ 1 件として数え、`--offset` 件をスキップしてから `--limit` 件まで返します。既定は先頭から全件です。メンバだけが一致した場合もテキストには所属型の見出しが付きます。
+HTML の全体検索と `inspect --query` は同じ検索式を使えます。通常の検索語は大文字と小文字を区別せず、名前、修飾名、シグネチャ、XML summary を検索します。名前の完全一致や前方一致を優先し、`Find(int)` のような引数型の指定や PascalCase の略記にも対応します。
+
+| 検索式 | 対象 |
+|---|---|
+| `kind:method param:int NOT static:true` | int 引数を持つインスタンスメソッド |
+| `name:/^Find(Async)?$/i (returns:User OR returns:Account)` | 名前を正規表現で指定し、戻り値の型で絞り込む |
+| `summary:"display label"` | XML summary に含まれるフレーズ |
+
+空白と `AND` は両方の条件を満たすことを示します。演算子の優先順位は `NOT`、`AND`、`OR` の順です。検索式全体をシェルで引用してください。詳細は [検索の仕様](docs/html-reference.md#search) を参照してください。
+
+`inspect` では既存の完全一致条件と併用できます。型と各メンバをそれぞれ 1 件として数え、`--offset` 件をスキップしてから `--limit` 件まで返します。既定は先頭から全件です。メンバだけが一致した場合もテキストには所属型の見出しが付きます。
 
 `--json` は標準出力に `schemaVersion`、解析状態 `state`、ページ分割前の件数 `total`、`offset`、`results` を含む JSON を返します。各結果の `id` を `codedocs inspect MySolution.sln --id '<id>'` に渡すと、オーバーロードを区別してその宣言だけを取得できます。`typeId` は所属型、`references` は宣言と XML コメントから解決できた内部参照の ID です。フィルタに一致する候補がない場合は空の結果と終了コード 3 を返します。候補がありページ範囲だけが空の場合は成功です。
 
@@ -121,13 +131,41 @@ codedocs inspect MySolution.sln --query find --limit 10 --offset 10 --json
   "formats": ["html", "markdown"],
   "visibility": "public",
   "analysis": { "onIncomplete": "keep-existing" },
-  "html": { "search": true },
+  "html": {
+    "search": true,
+    "density": "standard",
+    "theme": "system",
+    "sidebarWidth": 260,
+    "wrap": true,
+    "preview": true,
+    "pages": ["tree", "index", "obsolete", "constants", "extensions", "attributes", "uses", "help"]
+  },
   "markdown": { "singleFile": false },
   "source": { "showDeclarationFiles": true }
 }
 ```
 
 優先順位は「組込みの既定値 < 設定ファイル < CLI 引数」です。CLI の `--format` は設定ファイルの形式一覧を置き換えます。設定内の相対パスもカレントディレクトリ基準です。未知の設定キーや不正な値はエラーになります。
+
+### HTML の閲覧設定
+
+`density` は `compact` / `standard` / `comfortable`、`theme` は `system` / `light` / `dark`、`sidebarWidth` は 200〜480px です。`wrap` はコードの折り返しを指定します。閲覧者は設定メニューから表示を変更できます。保存先はブラウザ内です。ローカルファイルでの保存やページ間の共有はブラウザに依存します。
+
+`preview: false` はプレビュー用データの生成を省略します。`pages` は補助ページの一覧です。空配列にすると補助ページを生成しません。`index` はアルファベット順の索引を指します。トップページは常に生成されます。
+
+概要文を追加する場合は、次のような `documentation` オブジェクトを設定に追加してください。各項目は省略できます。
+
+```json
+{
+  "documentation": {
+    "overview": "docs/overview.md",
+    "projects": { "Catalog": "docs/catalog.md" },
+    "namespaces": { "Catalog.Models": "docs/models.md" }
+  }
+}
+```
+
+見出し、段落、箇条書き、コード、太字、HTTP(S) リンクに対応します。`{@link Catalog.Models.Book}` は参照先が一意に決まる場合だけ内部リンクになります。HTML タグはテキストとして表示されます。
 
 ## 出力
 
@@ -138,7 +176,11 @@ codedocs inspect MySolution.sln --query find --limit 10 --offset 10 --json
 - 単一 Markdown: `api.md`
 - JSON: `api.json`（`schemaVersion: 1`）。`declaration` はシンボルの宣言を表し、`declarations` の各要素は `file`、`line`、`generated` のみを保持します。
 
-HTML は型ごとに 1 ページを持ち、メンバ一覧と詳細を分離します。検索対象は名前空間・型・メンバ・XML summary です。検索用データを JavaScript としても同梱するため、静的ホスティングに加え `index.html` を直接開いた場合も検索できます。CDN や外部スクリプトへの依存はありません。
+HTML は `index.html` を直接開いて閲覧できます。検索、プレビュー、Explorer のデータは必要になった時点でローカルから読み込みます。JavaScript が無効でもページ間の移動、宣言と XML コメントの閲覧ができます。
+
+- `/` で全体検索、`.` でサイドバー内を検索できます。Contents はページ内目次、Explorer はプロジェクト別の型一覧です。
+- 型ページではメンバの一覧と詳細を連動して絞り込めます。オーバーロードごとに個別リンクがあり、目次から移動すると絞り込み対象外のメンバも一時的に表示されます。
+- 内部リンクにカーソルを合わせるか、フォーカスして `Alt+Enter` を押すと宣言をプレビューできます。Uses は型を参照する宣言を用途別に表示します。メソッド本体の呼び出し関係は解析しません。
 
 Markdown のシグネチャは C# のコードブロックで表示し、その直後に内部参照へのリンクを表示します。単一ファイルでも明示的なアンカーで型・メンバ間のリンクを維持します。
 

@@ -68,7 +68,7 @@ public static class HtmlRenderer
         }
         if (options.Search)
             layout.Page("search.html","Search","""
-                <h1>Search</h1><noscript>Enable JavaScript for search. Browse Types or the index without JavaScript.</noscript>
+                <h1>Search</h1><noscript>Enable JavaScript for search. Browse Types without JavaScript.</noscript>
                 <div id="scope" class="js facets"></div><p role="status" id="result-count"></p>
                 <div id="matches"></div><div class="js pager"><button id="prev">Previous</button><button id="next">Next</button></div>
                 """);

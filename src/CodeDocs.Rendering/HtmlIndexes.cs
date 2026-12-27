@@ -27,7 +27,8 @@ internal sealed class HtmlIndexes(ApiCatalog api, BuildOptions options)
         {
             if (!options.Html.Pages.Contains(path)) return;
             var content = body();
-            if (content.Length > 0) result[path] = (title,content);
+            // Reserve index.html for the solution overview.
+            if (content.Length > 0) result[path == "index" ? "alphabetical" : path] = (title,content);
         }
         string Members(string[] columns, Func<SymbolDocument,string?> cell)
         {
@@ -60,7 +61,8 @@ internal sealed class HtmlIndexes(ApiCatalog api, BuildOptions options)
             Press <kbd>Esc</kbd> to dismiss a preview or menu.</p>
             <h2>Reading</h2><p>Summary and detail filters are synchronized. Following a link reveals a hidden target.
             Uses counts distinct declarations per category in the visible API, excluding method bodies.</p>
-            """ + (options.Search ? SearchHelp : ""));
+            """ + (options.Html.Preview ? "<p>Hover over a symbol or focus a link and press <kbd>Alt</kbd> + <kbd>Enter</kbd> for its definition preview. On touchscreens, use the preview button beside the link.</p>" : "")
+            + (options.Search ? SearchHelp : ""));
         return result;
     }
 

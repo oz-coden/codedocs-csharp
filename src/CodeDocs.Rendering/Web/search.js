@@ -4,13 +4,26 @@
   const box = $('#search'), panel = $('#suggestions'), results = $('#matches');
   const pageSize = 40, filters = {};
   let data, ready, worker, guard, delay, revision = 0, selected = -1, page = 1, hits = [];
+  function suggestions(visible) {
+    panel.hidden = !visible;
+    if (results) return;
+    box.setAttribute('aria-expanded',String(visible));
+    box.removeAttribute('aria-activedescendant');
+  }
+  if (!results) {
+    box.setAttribute('role','combobox');
+    box.setAttribute('aria-autocomplete','list');
+    panel.setAttribute('role','listbox');
+    panel.setAttribute('aria-label','Search results');
+    suggestions(false);
+  }
   function search(entries, request, patterns) {
     const evaluate = compileQuery(request.q,patterns);
-    const constraints = Object.entries(request.filters);
+    const constraints = Object.entries(request.filters).filter(([,v]) => v);
     const matches = [];
     for (let i = 0; i < entries.length; i++) {
       const item = entries[i];
-      if (constraints.some(([k,v]) => v && String(item[k]) !== v)) continue;
+      if (constraints.some(([k,v]) => Array.isArray(item[k]) ? !item[k].includes(v) : String(item[k]) !== v)) continue;
       const score = evaluate(item);
       if (score) matches.push({i,score});
     }
@@ -63,7 +76,9 @@
     }
     const reset = make('button','Reset',$('#scope'));
     reset.onclick = () => { for (const f of Object.values(filters)) f.value='';box.value='';queue(true); };
+    const query = box.value;
     restore();
+    if (query !== '') box.value = query;
   }
   function save() {
     if (!results) return;
@@ -84,7 +99,7 @@
       $('#next').disabled = page*pageSize >= total;
       $('#result-count').textContent = error || total+' results · Page '+page;
     } else {
-      panel.hidden = document.activeElement !== box || !box.value.trim();
+      suggestions(document.activeElement === box && box.value.trim() !== '');
       if (error) make('p',error,list);
     }
     const start = results ? (page-1)*pageSize : 0;
@@ -99,13 +114,18 @@
     }
     if (!results && !error)
       make('a','View all '+total+' results',list).href = prefix+'search.html?'+new URLSearchParams({q:box.value});
+    if (!results) for (const link of panel.querySelectorAll('a')) {
+      link.id ||= 'all-results';
+      link.setAttribute('role','option');
+      link.setAttribute('aria-selected','false');
+    }
   }
   function queue(reset) {
     const rev = ++revision;
     clearTimeout(delay);
     if (guard) { stop(); guard=null; }
     if (reset) page = 1;
-    panel.hidden=true;selected=-1;
+    suggestions(false);selected=-1;
     if (!results && !box.value.trim()) return;
     delay = setTimeout(async () => {
       try {
@@ -126,19 +146,24 @@
   box.onfocus = () => { if (!results) queue(true); };
   box.onkeydown = e => {
     if (e.isComposing) return;
-    if (e.key === 'Escape') { e.preventDefault();panel.hidden=true;box.blur();return; }
+    if (e.key === 'Escape') { e.preventDefault();suggestions(false);box.blur();return; }
     if (panel.hidden) return;
     const links = [...panel.querySelectorAll('a')];
     if (!links.length) return;
-    if (e.key === 'Enter' && selected >= 0) { e.preventDefault();links[selected].click(); }
+    if (e.key === 'Enter' && selected >= 0) { e.preventDefault();links[selected].click();box.blur(); }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     links[selected]?.classList.remove('selected');
+    links[selected]?.setAttribute('aria-selected','false');
+    if (selected === -1 && e.key === 'ArrowUp') selected = 0;
     selected = (selected + (e.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length;
     links[selected].classList.add('selected');
+    links[selected].setAttribute('aria-selected','true');
+    box.setAttribute('aria-activedescendant',links[selected].id);
     links[selected].scrollIntoView({block:'nearest'});
   };
-  document.addEventListener('click', e => { if (!e.target.closest('.global') || e.target.closest('a')) panel.hidden=true; });
+  document.addEventListener('click', e => { if (!e.target.closest('.global') || e.target.closest('a')) suggestions(false); });
+  document.addEventListener('focusin', e => { if (!e.target.closest('.global')) suggestions(false); });
   if (results) {
     box.form.onsubmit = e => { e.preventDefault();queue(true); };
     $('#prev').onclick = () => { page--;show(hits);scrollTo(0,0); };

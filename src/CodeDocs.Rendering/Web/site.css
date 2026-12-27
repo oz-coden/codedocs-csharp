@@ -162,7 +162,8 @@ tbody th a{font-weight:600}
 .peek small{color:var(--muted)}
 .peek button{justify-self:end}
 .peek code{white-space:pre-wrap}
-.peek-btn{font-size:13px;color:var(--blue);padding:4px;line-height:1.1}
+.peek-btn{font-size:14px;color:var(--blue);padding:4px;min-width:26px;min-height:26px;line-height:1.1}
+.peek-btn::before{content:"ⓘ"}
 @media(min-width:1360px){header{gap:16px}.mainnav,.mainnav>div{gap:16px}}
 @media(max-width:1230px){.product{display:none}}
 @media(max-width:1100px){.mainnav>div{display:none}#suggestions{left:0;right:auto;width:min(410px,52vw)}}

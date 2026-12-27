@@ -54,7 +54,10 @@
     if (eligible(e.target.closest('main a'))) deferClose();
   });
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') close();
+    if (e.key === 'Escape') {
+      if (panel.contains(document.activeElement)) trigger?.focus({preventScroll:true});
+      close();
+    }
     if (e.altKey && e.key === 'Enter' && eligible(e.target.closest('a'))) {
       e.preventDefault();open(e.target.closest('a'),true);
     }
@@ -67,7 +70,7 @@
     all('.peek-btn').forEach(b => b.remove());
     if (!enabled() || !matchMedia('(any-pointer:coarse)').matches) return;
     for (const a of all('main a').filter(eligible)) {
-      const b = make('button','ⓘ');
+      const b = make('button','');
       b.className = 'peek-btn';
       b.setAttribute('aria-label','Preview '+a.textContent);
       b.onclick = () => open(a,true);

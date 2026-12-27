@@ -112,17 +112,18 @@
     if (!h.matches('article')) link.className = 'toplink';
     byId.set(h.id, link);
   });
-  let active, pending = false;
+  let active, pending = false, visibleHeadings = headings;
   function highlight() {
     pending = false;
     const edge = $('header').offsetHeight + 48;
-    let current = headings[0];
-    for (const h of headings) {
-      if (!h.getClientRects().length) continue;
-      if (h.getBoundingClientRect().top > edge) break;
-      current = h;
+    // Only measure the headings needed for a binary search on scroll.
+    let lo = 0, hi = visibleHeadings.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (visibleHeadings[mid].getBoundingClientRect().top > edge) hi = mid;
+      else lo = mid + 1;
     }
-    const next = byId.get(current?.id);
+    const next = byId.get(visibleHeadings[Math.max(0,lo-1)]?.id);
     if (next === active) return;
     active?.removeAttribute('aria-current');
     next?.setAttribute('aria-current', 'location');
@@ -255,12 +256,13 @@
         if (row.dataset.target) document.getElementById(row.dataset.target).hidden = !show;
       }
       for (const s of sections) s.hidden = !$('article:not([hidden])',s);
+      visibleHeadings = headings.filter(h => !h.closest('[hidden]'));
       $('.status').textContent = count === rows.length ? '' : count + ' / ' + rows.length + ' matches' + (extra ? ' + linked member' : '');
       highlight();
     }
     box.oninput = () => update();
     return id => {
-      if (project && id.startsWith('p-')) project.value = id.slice(2);
+      if (project && (id.startsWith('p-') || !id)) project.value = id.slice(2);
       update(id);
     };
   }
@@ -269,7 +271,11 @@
     const id = location.hash.slice(1);
     reveal(id);
     const dest = document.getElementById(id);
-    if (dest) dest.scrollIntoView();
+    if (dest) {
+      dest.scrollIntoView();
+      if (dest.matches('article') && document.activeElement?.closest('aside,.members'))
+        $('h3 a',dest).focus({preventScroll:true});
+    }
     highlight();
   }
   addEventListener('hashchange',navigate);
@@ -277,8 +283,6 @@
     const a = e.target.closest('a');
     if (a && a.href === location.href && a.hash) navigate();
   });
-  navigate();
-
   function copyButton(parent, get, label) {
     const b = make('button', '', parent);
     b.className = 'copy';
@@ -301,6 +305,7 @@
   for (const heading of headings)
     copyButton(heading.matches('article') ? $('h3',heading) : heading,
       () => new URL('#' + heading.id,location.href).href, 'Copy link');
+  navigate();
   const hex = $('#hex');
   if (hex) hex.onchange = () => {
     for (const code of all('[data-hex]')) {

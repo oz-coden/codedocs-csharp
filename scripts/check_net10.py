@@ -25,6 +25,7 @@ public sealed class Book
     public string Title { get; set => field = value.Trim(); } = "";
     public int Find(int index) => index;
     public string Find(string name) => name;
+    public T Echo<T>(string name, T value) => value;
     public Other Related => new();
     public string Alias => HiddenValue();
     public readonly string Field = HiddenValue();
@@ -57,6 +58,9 @@ public partial class Other
         home = (html / "index.html").read_text(encoding="utf-8")
         assert 'data-density="compact"' in home and 'data-theme="dark"' in home
         assert 'Catalog guide' in home and 'Book</a>' in home and '<script>bad()' not in home
+        assert 'href="alphabetical.html"' in home
+        alphabet = (html / "alphabetical.html").read_text(encoding="utf-8")
+        assert "<h1>Index</h1>" in alphabet and "Echo" in alphabet
         assert (html / "constants.html").exists() and (html / "obsolete.html").exists()
         assert not (html / "extensions.html").exists()
         result = (root / "docs" / "markdown" / "api.md").read_text(encoding="utf-8")
@@ -113,7 +117,7 @@ public partial class Other
         for q, names in cases:
             result = page("--query", q)
             assert [r["name"] for r in result["results"]] == names, (q, result)
-        for invalid in ("unknown:field", "name:/[/", "(Find OR", "NOT"):
+        for invalid in ("unknown:field", "name:/[/", "name:/find/g", "(Find OR", "NOT"):
             assert not inspect("--query", invalid, expected=3)
         if "--browser" in sys.argv:
             from check_html import check

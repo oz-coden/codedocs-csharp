@@ -9,6 +9,8 @@ function compileQuery(input, allowRegex = false) {
     read.lastIndex = at;
     const m = read.exec(source);
     if (!m || tokens.length >= 128) throw Error('Invalid or excessive input at ' + at);
+    if (m[2].startsWith('/') && read.lastIndex < source.length && !/[\s)]/.test(source[read.lastIndex]))
+      throw Error('Unsupported regex flags at ' + read.lastIndex);
     tokens.push({field:(m[1] || '').toLowerCase(), value:m[2], pos:at});
     at = read.lastIndex;
   }

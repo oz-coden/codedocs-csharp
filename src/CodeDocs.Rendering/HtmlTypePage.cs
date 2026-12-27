@@ -8,8 +8,16 @@ namespace CodeDocs.Rendering;
 internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
 {
     private string? Link(string id) => api.Links.Resolve(id, "../");
+    private static string Token(string text) => text switch
+    {
+        "public" or "private" or "protected" or "internal" or "static" or "abstract" or "virtual" or "async" or
+        "sealed" or "override" or "new" or "const" or "readonly" or "void" or "params" or "this" or "in" or "out"
+        or "ref" or "string" or "object" or "int" or "byte" or "bool" or "float" or "double" or "long" or "decimal"
+            => "<span class=\"kw\">" + E(text) + "</span>",
+        _ => E(text)
+    };
     private string Parts(IEnumerable<TextPart> parts) => string.Concat(parts.Select(p => p.TargetId is null
-        ? E(p.Text) : Linked(p.Text, Link(p.TargetId))));
+        ? Token(p.Text) : Linked(p.Text, Link(p.TargetId))));
     private string Declaration(SymbolDocument symbol) => "<pre class=\"declaration\"><code>" + Parts(symbol.Declaration) + "</code></pre>";
 
     public string Render(TypeDocument type)
@@ -20,7 +28,7 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
             Linked(NamespaceName(type.Namespace), "../" + HtmlPaths.Namespace(type.Namespace) + "#p-" + StableId.Anchor(project.Id)));
         if (type.ContainingTypeId is { } owner && api.Types.TryGetValue(owner, out var parent))
             b.Append(" / " + Linked(parent.Name, Link(owner)));
-        b.Append($"</div><h1 id=\"{type.Anchor}\"><span class=\"tag\">{E(ApiCatalog.Singular(type.Kind))}</span>{E(type.Name)}</h1>");
+        b.Append($"</div><h1 id=\"{type.Anchor}\"><span class=\"tag\">{E(ApiCatalog.Singular(type.Kind))}</span> {E(type.Name)}</h1>");
         var bases = new Stack<string>();
         var visited = new HashSet<string> { type.Id };
         var current = type;
@@ -71,8 +79,13 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
             foreach (var member in group)
             {
                 var caption = api.Entries[member.Id].Name;
+                if (member.GenericParameters.Count > 0)
+                    caption += "<" + string.Join(", ", member.GenericParameters.Select(p => p.Name)) + ">";
                 if (member.Parameters.Count != 0 || member.Category is "Methods" or "Constructors")
-                    caption += "(" + string.Join(", ", member.Parameters.Select(p => (p.RefKind == "None" ? "" : p.RefKind.ToLowerInvariant() + " ") + p.Type.Display)) + ")";
+                    caption += "(" + string.Join(", ", member.Parameters.Select(p => (p.RefKind switch
+                    {
+                        "None" => "", "RefReadOnlyParameter" => "ref readonly ", _ => p.RefKind.ToLowerInvariant() + " "
+                    }) + p.Type.Display)) + ")";
                 if (member.Category is "Operators" or "Conversions") caption = Presentation.Signature(member);
                 b.Append($"<article id=\"{member.Anchor}\"><h3><a href=\"#{member.Anchor}\">{E(caption)}</a><a href=\"#summary\" class=\"up\">↑ Summary</a></h3>");
                 b.Append(ObsoleteLabel(member) + Declaration(member));
