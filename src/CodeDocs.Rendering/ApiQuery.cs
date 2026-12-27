@@ -9,7 +9,7 @@ public sealed class QueryException(string message) : Exception(message);
 internal sealed class ApiQuery
 {
     private sealed record Token(string Field, string Value, int Position);
-    private static readonly Regex Lexer = new("""\G\s*(?:([a-zA-Z]+):)?(/(?:\\.|[^/\\])*/i?|"[^"]*"|[^\s()"/:]+\([^()]*\)|[^\s()"/:]+|[()])""",
+    private static readonly Regex Lexer = new("""\G\s*(?:([a-zA-Z]+):)?((?:AND|OR|NOT)(?=\()|/(?:\\.|[^/\\])*/i?|"[^"]*"|[^\s()"/:]+\([^()]*\)|[^\s()"/:]+|[()])""",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
     private static readonly Regex Words = new("[A-Z]+(?=[A-Z][a-z]|$)|[A-Z]?[a-z]+", RegexOptions.CultureInvariant);
     private readonly List<Token> tokens = [];
@@ -147,18 +147,22 @@ internal sealed class ApiQuery
                 return Contains(e.Summary) ? 1 : 0;
             };
 
-        if (regex == null && t.Field is "static" or "async" or "obsolete" && !bool.TryParse(q,out _))
+        if (regex == null && t.Field is "static" or "async" or "obsolete" or "implicit" or "generated" && !bool.TryParse(q,out _))
             throw new QueryException("Expected true or false at " + t.Position);
+        bool Flag(bool? value) => value.HasValue && Equal(value.Value ? "true" : "false");
+        bool TypeMatches(string? value) => !string.IsNullOrEmpty(value) && Equal(value);
         Func<SearchEntry,bool> match = t.Field switch
         {
             "name" => e => Contains(e.Name), "summary" => e => Contains(e.Summary),
             "signature" => e => Contains(e.Signature), "scope" => e => Contains(e.Scope),
             "project" => e => Contains(e.Project), "namespace" => e => Contains(e.Namespace),
-            "kind" => e => Equal(e.Kind), "returns" => e => Equal(e.Returns),
-            "param" => e => e.Param?.Any(Equal) == true, "extends" => e => Equal(e.Extends),
-            "implements" => e => e.Implements?.Any(Equal) == true, "attribute" => e => e.Attribute?.Any(Contains) == true,
-            "static" => e => Equal(e.Static ? "true" : "false"), "async" => e => Equal(e.Async ? "true" : "false"),
-            "obsolete" => e => Equal(e.Obsolete ? "true" : "false"),
+            "kind" => e => Equal(e.Kind), "returns" => e => TypeMatches(e.Returns) || TypeMatches(e.FullReturns),
+            "param" => e => e.Param?.Any(TypeMatches) == true || e.FullParam?.Any(TypeMatches) == true,
+            "extends" => e => TypeMatches(e.Extends) || TypeMatches(e.FullExtends),
+            "implements" => e => e.Implements?.Any(TypeMatches) == true || e.FullImplements?.Any(TypeMatches) == true, "attribute" => e => e.Attribute?.Any(Contains) == true,
+            "static" => e => Flag(e.Static), "async" => e => Flag(e.Async),
+            "obsolete" => e => Flag(e.Obsolete),
+            "implicit" => e => Flag(e.Implicit), "generated" => e => Flag(e.Generated),
             _ => throw new QueryException($"Unknown field at {t.Position}: {t.Field}")
         };
         return e => match(e) ? 1 : 0;

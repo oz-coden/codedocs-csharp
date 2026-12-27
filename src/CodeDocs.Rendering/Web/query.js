@@ -3,7 +3,7 @@ function compileQuery(input, allowRegex = false) {
   const source = input.trim();
   if (source.length > 2048) throw Error('Query limit: 2048 characters');
   const tokens = [];
-  const read = /\s*(?:([a-zA-Z]+):)?(\/(?:\\.|[^\/\\])*\/i?|"[^"]*"|[^\s()"/:]+\([^()]*\)|[^\s()"/:]+|[()])/y;
+  const read = /\s*(?:([a-zA-Z]+):)?((?:AND|OR|NOT)(?=\()|\/(?:\\.|[^\/\\])*\/i?|"[^"]*"|[^\s()"/:]+\([^()]*\)|[^\s()"/:]+|[()])/y;
   let at = 0;
   while (at < source.length) {
     read.lastIndex = at;
@@ -15,7 +15,7 @@ function compileQuery(input, allowRegex = false) {
     at = read.lastIndex;
   }
   const lower = s => s.toLowerCase();
-  const fields = ['name','kind','project','namespace','scope','summary','signature','returns','param','static','async','obsolete','extends','implements','attribute'];
+  const fields = ['name','kind','project','namespace','scope','summary','signature','returns','param','static','async','obsolete','implicit','generated','extends','implements','attribute'];
   function term({field,value,pos}) {
     if (field && !fields.includes(field)) throw Error('Unknown field at ' + pos + ': ' + field);
     let pattern = null;
@@ -28,12 +28,16 @@ function compileQuery(input, allowRegex = false) {
     }
     const q = lower(value.startsWith('"') ? value.slice(1,-1) : value);
     if (!q) throw Error('Empty term at ' + pos);
-    if (!pattern && ['static','async','obsolete'].includes(field) && !['true','false'].includes(q))
+    if (!pattern && ['static','async','obsolete','implicit','generated'].includes(field) && !['true','false'].includes(q))
       throw Error('Expected true or false at ' + pos);
     const exact = ['kind','static','async','obsolete','returns','param','extends','implements'].includes(field);
     const matches = text => pattern ? pattern.test(text) : exact ? lower(text) === q : lower(text).includes(q);
+    const qualified = {param:'fullParam', returns:'fullReturns', extends:'fullExtends', implements:'fullImplements'}[field];
     return item => {
-      if (field) return [item[field]].flat().some(v => v != null && matches(String(v))) ? 1 : 0;
+      if (field) {
+        const values = qualified ? [item[field], item[qualified]] : [item[field]];
+        return values.flat().some(v => v != null && (!qualified || v !== '') && matches(String(v))) ? 1 : 0;
+      }
       const full = (item.scope ? item.scope + '.' : '') + item.name;
       const call = (item.scope ? item.scope + '.' : '') + item.call;
       if (!pattern && lower(item.name) === q) return 7;

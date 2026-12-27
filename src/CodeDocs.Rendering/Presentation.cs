@@ -30,7 +30,8 @@ internal static class Presentation
     internal static IReadOnlyList<(string Category, MemberDocument[] Members)> MemberGroups(TypeDocument type)
     {
         var lookup = type.Members.ToLookup(m => m.Category, StringComparer.Ordinal);
-        return Categories.Where(lookup.Contains).Select(c => (c, lookup[c].ToArray())).ToArray();
+        return Categories.Concat(lookup.Select(g => g.Key).Except(Categories).Order(StringComparer.Ordinal))
+            .Where(lookup.Contains).Select(c => (c, lookup[c].ToArray())).ToArray();
     }
 }
 

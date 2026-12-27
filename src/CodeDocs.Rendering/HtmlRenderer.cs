@@ -101,7 +101,7 @@ internal static class HtmlMarkup
     internal static string Filter(string label) => $"<label class=\"filter js\"><input type=\"search\" id=\"filter\" placeholder=\"{label}\" aria-label=\"{label}\"></label>";
     internal static string ObsoleteLabel(SymbolDocument s)
     {
-        if (ApiCatalog.Obsolete(s) is not { } a) return "";
+        if (SymbolKinds.Obsolete(s) is not { } a) return "";
         var message = a.ConstructorValues.FirstOrDefault()?.Value as string;
         return "<span class=\"warning\">Obsolete · " + (a.ConstructorValues.ElementAtOrDefault(1)?.Value is true ? "Error" : "Warning") +
             (message == null ? "" : " · " + E(message)) + "</span>";

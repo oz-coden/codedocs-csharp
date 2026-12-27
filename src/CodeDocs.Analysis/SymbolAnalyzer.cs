@@ -38,9 +38,11 @@ internal sealed class AnalysisSession
     private static readonly SymbolDisplayFormat TypeDisplay = Display.WithGenericsOptions(
         SymbolDisplayGenericsOptions.IncludeTypeParameters | SymbolDisplayGenericsOptions.IncludeVariance);
 
-    private static readonly SymbolDisplayFormat QualifiedType = TypeDisplay
-        .WithTypeQualificationStyle(SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces)
-        .WithMiscellaneousOptions(TypeDisplay.MiscellaneousOptions & ~SymbolDisplayMiscellaneousOptions.UseSpecialTypes);
+    private static readonly SymbolDisplayFormat QualifiedType = new(
+        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces,
+        genericsOptions: SymbolDisplayGenericsOptions.IncludeTypeParameters,
+        miscellaneousOptions: SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers |
+            SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
     internal AnalysisSession(IReadOnlyList<CompilationUnit> units, string root, Visibility visibility)
     {

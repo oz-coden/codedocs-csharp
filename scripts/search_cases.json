@@ -1,4 +1,7 @@
 [
+  ["kind:method AND(name:Find OR name:Echo) NOT(static:true)", ["Echo", "Find", "Find"]],
+  ["kind:property AND(returns:Catalog.Other)", ["Related"]],
+  ["kind:method AND(param:System.Int32) implicit:false", ["Find"]],
   ["kind:method param:int NOT static:true", ["Find"]],
   ["name:/^find$/i (returns:string OR returns:int)", ["Find", "Find"]],
   ["Find(int)", ["Find"]],

@@ -28,7 +28,7 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
             Linked(NamespaceName(type.Namespace), "../" + HtmlPaths.Namespace(type.Namespace) + "#p-" + StableId.Anchor(project.Id)));
         if (type.ContainingTypeId is { } owner && api.Types.TryGetValue(owner, out var parent))
             b.Append(" / " + Linked(parent.Name, Link(owner)));
-        b.Append($"</div><h1 id=\"{type.Anchor}\"><span class=\"tag\">{E(ApiCatalog.Singular(type.Kind))}</span> {E(type.Name)}</h1>");
+        b.Append($"</div><h1 id=\"{type.Anchor}\"><span class=\"tag\">{E(SymbolKinds.Singular(type.Kind))}</span> {E(type.Name)}</h1>");
         var bases = new Stack<string>();
         var visited = new HashSet<string> { type.Id };
         var current = type;
@@ -113,7 +113,7 @@ internal sealed class HtmlTypePage(ApiCatalog api, BuildOptions options)
         var files = options.ShowDeclarationFiles
             ? E(System.Text.Json.JsonSerializer.Serialize(member.Declarations.Select(s => s.File))) : "[]";
         return $"""
-            <tr data-category="{E(ApiCatalog.Category(member))}" data-target="{member.Anchor}" data-access="{E(member.Accessibility)}"
+            <tr data-category="{E(SymbolKinds.Category(member))}" data-target="{member.Anchor}" data-access="{E(member.Accessibility)}"
               data-flags="{E(string.Join(" ", member.Modifiers))}" data-obsolete="{entry.Obsolete}" data-files="{files}">
               <td><code>{Parts(parts.Take(Math.Max(0, pivot)))}</code></td>
               <th scope="row"><code>{name}</code>{(entry.Obsolete ? " <mark>Obsolete</mark>" : "")}</th>

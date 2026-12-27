@@ -40,7 +40,7 @@ internal sealed class HtmlIndexes(ApiCatalog api, BuildOptions options)
         }
         Add("tree","Tree",Hierarchy);
         Add("index","Index",Alphabet);
-        Add("obsolete","Obsolete",() => Members(["Type","Declaration","Diagnostic"],s => ApiCatalog.Obsolete(s) == null ? null : ObsoleteLabel(s)));
+        Add("obsolete","Obsolete",() => Members(["Type","Declaration","Diagnostic"],s => SymbolKinds.Obsolete(s) == null ? null : ObsoleteLabel(s)));
         Add("constants","Constants",() =>
         {
             var table = Members(["Type","Constant","Value"],s =>

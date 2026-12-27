@@ -28,7 +28,7 @@ public static class OutlineRenderer
         var hits = Select(document, query, token).Where(h => query.Id == null || query.Id == h.Symbol.Id);
         if (query.Text is null) return hits;
         var matcher = new ApiQuery(query.Text);
-        return hits.Select(h => (Hit: h, Score: matcher.Score(SearchEntry.Create(h.Project, h.Owner, h.Symbol, ""))))
+        return hits.Select(h => (Hit: h, Score: matcher.Score(SearchEntry.Create(h.Project, h.Owner, h.Symbol))))
             .Where(x => x.Score > 0).OrderByDescending(x => x.Score).Select(x => x.Hit);
     }
 
@@ -93,9 +93,10 @@ public static class OutlineRenderer
                 schemaVersion = 1, state = document.State.ToString(), total, offset = query.Offset,
                 results = page.Select(h => new
                 {
-                    id = h.Symbol.Id, name = h.Symbol.Name, project = h.Project.File,
+                    id = h.Symbol.Id, name = SearchEntry.Create(h.Project, h.Owner, h.Symbol).Name, rawName = h.Symbol.Name, project = h.Project.File,
                     type = h.QualifiedName, typeId = h.Owner.Id,
-                    kind = h.Symbol is MemberDocument member ? member.Category : h.Owner.Kind,
+                    kind = SymbolKinds.Singular(h.Symbol is MemberDocument member ? SymbolKinds.Category(member) : h.Owner.Kind),
+                    isImplicitlyDeclared = h.Symbol.IsImplicitlyDeclared, generated = h.Symbol.Declarations.Any(d => d.Generated),
                     signature = h.Signature, summary = h.Description,
                     references = h.Symbol.Declaration.Select(p => p.TargetId)
                         .Concat(h.Symbol.Documentation.References.Values)

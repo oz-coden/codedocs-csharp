@@ -54,9 +54,9 @@ internal static class HtmlAssets
             Asset("previews.js", "window.CodeDocsCards=" + JsonSerializer.Serialize(cards, Options) + ";");
         }
         if (!options.Search) return;
-        var projects = api.Doc.Projects.Select(p => new SearchEntry(p.Name, p.File, "", HtmlPaths.Project(p),"Project", p.Name, ""));
-        var namespaces = api.Doc.Namespaces.Select(n => new SearchEntry(NamespaceName(n.Name), "", "",
-            HtmlPaths.Namespace(n.Name), "Namespace", "", n.Name));
+        var projects = api.Doc.Projects.Select(p => new HtmlEntry(new(p.Name, p.File, "", "Project", p.Name, ""), HtmlPaths.Project(p)));
+        var namespaces = api.Doc.Namespaces.Select(n => new HtmlEntry(new(NamespaceName(n.Name), "", "",
+            "Namespace", "", n.Name), HtmlPaths.Namespace(n.Name)));
         var json = JsonSerializer.Serialize(projects.Concat(namespaces).Concat(api.Entries.Values), Options);
         Write(directory, "search-index.json", json);
         Asset("search-index.js", "window.CODEDOCS_SEARCH=" + json + ";");
